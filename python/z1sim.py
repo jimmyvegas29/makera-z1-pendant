@@ -6,8 +6,9 @@ machine off. Not a faithful Smoothieware: just enough G-code for jogging, zeroin
   * UDP broadcast "name,ip,port,busy,version" to 255.255.255.255:3333 once a second.
   * TCP 2222, several clients at once. Every frame is logged.
   * '?' -> 0x81 status, '!' hold, '~' resume, 0x18 halt (-> Alarm, needs $X), 0x19 stop (flush queue).
-  * Jobs: `play <name>` plays <--sd>/<name> with |P:line,percent,seconds| in the status, ~4 s in
-    state Tool for each M6, and frame 0xB7 answering "path|md5" of the playing file.
+  * Jobs: `play <name>` plays <--sd>/<name> with |P:line,percent,seconds| in the status; an M6 to a
+    different tool runs the firmware's manual change (waits in state Tool for M490.2, then calibrates on
+    the setter), an M6 to the tool that's in does nothing; frame 0xB7 answers "path|md5" of the playing file.
   * 3D probing (z1sim_probe.py): a part to probe, G38.2/G38.6 with [PRB:], M480.1-.10, M491, M6 T with
     the tool-change wait (M490.2 continues) and the probe calibrated on the setter; `simprobe dead`.
   * `simfreeze <s>` (test hook, no reply): this client's connection goes silent for s seconds, like
@@ -68,6 +69,7 @@ class Machine(ProbeSim):
         self.tool = 1                          # active tool (M6 T…); 0 = none: M3 then halts, like the Z1
         self.light = True
         self.vacuum = False
+        self.blower = False                             # switch.spindlefan, M811 on / M812 off
         self.state = "Idle"
         self.homed = False
         self.hold = False
@@ -87,6 +89,7 @@ class Machine(ProbeSim):
         self.sd = "sim_sd"                        # folder standing in for the SD card (/sd/gcodes/<name>)
         self.last_prb = None
         self.speed = 1.0                          # --speed: motion runs this many times faster
+        self.tool_ok = 0.0                        # --tool-ok: a job's tool change continues by itself after this many s (0 = waits for M490.2)
         self.probe_init()                         # 3D probing (z1sim_probe.py)
         # Run flow (captured from Studio 2026-11-17): buffer + M495, assist modes, leveling grid.
         self.buffered = None
@@ -228,6 +231,10 @@ class Machine(ProbeSim):
                 self.vacuum = True
             if 852 in m:
                 self.vacuum = False
+            if 811 in m:
+                self.blower = True
+            if 812 in m:
+                self.blower = False
             if 6 in m and "T" in vals:
                 self.tool = int(vals["T"])
             if 493.2 in m and "T" in vals:          # set current tool, no motion
@@ -368,8 +375,9 @@ class Machine(ProbeSim):
 
     def play(self, path: str) -> list[str]:
         """Play a file like the firmware's player: lines go to the planner in order, |P: reports
-        line / percent of the file read / seconds run, M6 waits ~4 s in state Tool (standing in for
-        the user's OK), and after the end |P: shows 100 % for about a second."""
+        line / percent of the file read / seconds run (not counting tool changes and M600 pauses), M6
+        to a new tool runs the manual change and waits for Continue, and after the end |P: shows 100 %
+        for about a second."""
         path = path.replace(chr(1), " ")          # the board space character
         local = self.sd_path(path)
         if self.job or not os.path.isfile(local):
@@ -413,18 +421,26 @@ class Machine(ProbeSim):
                 if not self._wait_queue(empty=True):
                     break
                 j["line"] = n
-                with self.lock:                     # the swap: Tool state, collet empty, then the new tool
-                    self.tool_target = int(tm.group(1)); self.tool_wait = True
+                # The firmware's manual change, the same script as M6 T typed at the console: clearance,
+                # change position, wait in Tool until M490.2 (Continue), setter calibration (M493.1 =
+                # new TLO), back to where it was, "Done ATC". The job's clock stops while it runs.
+                new = int(tm.group(1))
+                with self.lock:
                     self.spindle_on = False
-                t0 = time.time()
-                time.sleep(1.0)
-                with self.lock:
-                    self.tool = -1
-                time.sleep(3.0)
-                with self.lock:
-                    self.tool = self.tool_target; self.tool_wait = False
-                    self.msgs.append("Done ATC\r\n")
-                j["paused"] += time.time() - t0
+                    self.msgs.append(f"Please change the tool to: T{new}\r\n")
+                    self.script_busy = True         # set before the thread starts, so the wait below can't miss it
+                    j["pause_since"] = time.time()
+                self._script(self._change(new), echo=True)
+                waiting_since = None
+                while self.script_busy and self.job is j:
+                    if self.tool_ok and self.tool_wait:          # --tool-ok: the user's Continue, after a while
+                        waiting_since = waiting_since or time.time()
+                        if time.time() - waiting_since >= self.tool_ok:
+                            self.go.set()
+                    time.sleep(0.02)
+                j["paused"] += time.time() - j.pop("pause_since")
+                if self.state == "Alarm" or self.job is not j:
+                    break
                 continue
             if re.fullmatch(r"M0*600", code):
                 if not self._wait_queue(empty=True):
@@ -433,13 +449,13 @@ class Machine(ProbeSim):
                     self.saved = (list(self.mpos), self.spindle_on)
                     self.suspended = True; self.spindle_on = False
                     self.msgs.append("Suspended, send resume to continue\r\n")
-                t0 = time.time()
+                    j["pause_since"] = time.time()
                 while True:
                     with self.lock:
                         if not self.suspended or self.state == "Alarm" or self.job is not j:
                             break
                     time.sleep(0.02)
-                j["paused"] += time.time() - t0
+                j["paused"] += time.time() - j.pop("pause_since")
                 continue
             if re.fullmatch(r"M0*(2|30)", code):
                 break
@@ -456,7 +472,8 @@ class Machine(ProbeSim):
         if j["done_at"] and time.time() - j["done_at"] > 1.2:
             self.job = None
             return ""
-        el = int((j["done_at"] or time.time()) - j["start"] - j["paused"])
+        now = j["done_at"] or time.time()
+        el = int(now - j["start"] - j["paused"] - (now - j["pause_since"] if "pause_since" in j else 0))
         return f"|P:{j['line']},{j['read'] * 100 // max(1, j['size'])},{el}"
 
     def _end_pos(self):
@@ -590,7 +607,9 @@ class Machine(ProbeSim):
         else:
             self.spindle_temp = max(29.0, self.spindle_temp - 6 * dt); self.box_temp = max(22.8, self.box_temp - 0.6 * dt)
         if self.spindle_temp > self.spindle_max and self.state != "Alarm":
-            self.msgs.append(f"ERROR: Spindle overheated, max - {self.spindle_max:.1f}, current - {self.spindle_temp:.1f}\r\n")
+            # Printed at least 0.1 over the limit (75.04 would print as "75.0", not over it; the Z1 said 75.1).
+            self.msgs.append(f"ERROR: Spindle overheated, max - {self.spindle_max:.1f}, "
+                             f"current - {max(self.spindle_temp, self.spindle_max + 0.1):.1f}\r\n")
             self.msgs.append("Aborted by halt\r\n")
             self.queue.clear(); self.cur = None; self.spindle_on = False
             self.state = "Alarm"; self.halt_code = 9
@@ -872,8 +891,9 @@ class Client(threading.Thread):
                         self.m.stop()
                 elif ptype == P.CTRL_MULTI and payload.strip() == b"diagnose":
                     # like the firmware: answered with 0x82, no "ok"
-                    self.tx(P.DIAG_RES, "{S:0,10000,0,0,25,23|L:0,0|V:1,28|F:0,0|G:%d,0,0,%d,%d|T:0|C:1|E:0,0,0,0,0,1,1,0|P:0,0|I:0|RSSI:-60}"
-                            % (1 if self.m.light else 0, 1 if self.m.vacuum else 0, 80 if self.m.vacuum else 0))
+                    self.tx(P.DIAG_RES, "{S:0,10000,0,0,25,23|L:0,0|V:1,28|F:%d,%d|G:%d,0,0,%d,%d|T:0|C:1|E:0,0,0,0,0,1,1,0|P:0,0|I:0|RSSI:-60}"
+                            % (1 if self.m.blower else 0, 98 if self.m.blower else 0,
+                               1 if self.m.light else 0, 1 if self.m.vacuum else 0, 80 if self.m.vacuum else 0))
                 elif 0xB0 <= ptype <= 0xB6:
                     self.m.xfer.frame(self.slot, ptype, payload)
                 elif ptype == 0xB7:
@@ -952,6 +972,9 @@ def main():
                     help="start with a leveling grid: 'empty' = |O: reported but every point nan (the Z1 after "
                          "power-on), 'real' = a small grid with values")
     ap.add_argument("--speed", type=float, default=1.0, help="run motion this many times faster (tests)")
+    ap.add_argument("--tool-ok", type=float, default=0.0, metavar="S",
+                    help="a playing file's tool change continues by itself after S seconds in state Tool, standing in "
+                         "for the user's Continue (tests, demos); default 0 = waits for M490.2 like the Z1")
     ap.add_argument("--sd", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "sim_sd"),
                     help="folder standing in for the SD card: 'play <name>' plays <sd>/<name>")
     a = ap.parse_args()
@@ -960,6 +983,7 @@ def main():
     m.xfer = Transfers(m)
     m.sd = a.sd
     m.speed = a.speed
+    m.tool_ok = a.tool_ok
     m.heat = a.heat; m.spindle_max = a.spindle_max; m.spindle_temp = a.spindle_temp
     if a.model == "air":
         m.soft = dict(SOFT_AIR)

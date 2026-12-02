@@ -57,7 +57,7 @@ class FilesSimTest {
         File(sd, "Examples/TopClamp.nc").writeText("G21\n")
         File(sd, "old job.cnc").writeText(HEADER + "G1 X1\n".repeat(4000))
         sim = try {
-            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--sd", sd.path)
+            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--tool-ok", "1", "--sd", sd.path)
                 .redirectErrorStream(true).redirectOutput(File(System.getProperty("java.io.tmpdir"), "z1sim_files_test.log")).start()
         } catch (_: Exception) { null }
         assumeTrue("python not runnable", sim != null)

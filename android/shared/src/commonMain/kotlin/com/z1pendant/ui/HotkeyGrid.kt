@@ -69,17 +69,21 @@ fun HotkeyGrid(
     val gapPx = with(density) { GAP.toPx() }
     val tileHPx = with(density) { TILE_H.toPx() }
     var widthPx by remember { mutableFloatStateOf(0f) }
-    val cellW = ((widthPx - gapPx * (cols - 1)) / cols).coerceAtLeast(1f)
-    fun topLeft(i: Int) = Offset((i % cols) * (cellW + gapPx), (i / cols) * (tileHPx + gapPx))
+    // The gesture handlers below start once and keep running, so everything they look at is read
+    // fresh here (not captured): the same grid shows 8 tiles collapsed and all of them expanded,
+    // and a stale list made every tile past the 8th ignore taps.
+    val latestItems by rememberUpdatedState(items)
+    val latestCols by rememberUpdatedState(cols)
+    fun cellW() = ((widthPx - gapPx * (latestCols - 1)) / latestCols).coerceAtLeast(1f)
+    fun topLeft(i: Int) = Offset((i % latestCols) * (cellW() + gapPx), (i / latestCols) * (tileHPx + gapPx))
     fun indexAt(p: Offset): Int? {
         if (p.x < 0 || p.y < 0) return null
-        val c = (p.x / (cellW + gapPx)).toInt(); val r = (p.y / (tileHPx + gapPx)).toInt()
-        if (c >= cols) return null
-        val i = r * cols + c
-        return i.takeIf { it in items.indices }
+        val c = (p.x / (cellW() + gapPx)).toInt(); val r = (p.y / (tileHPx + gapPx)).toInt()
+        if (c >= latestCols) return null
+        val i = r * latestCols + c
+        return i.takeIf { it in latestItems.indices }
     }
 
-    val latestItems by rememberUpdatedState(items)
     var pressId by remember { mutableStateOf<String?>(null) }
     val progress = remember { Animatable(0f) }
     var dragId by remember { mutableStateOf<String?>(null) }

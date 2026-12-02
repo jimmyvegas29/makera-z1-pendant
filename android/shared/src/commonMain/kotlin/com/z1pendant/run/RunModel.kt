@@ -130,6 +130,8 @@ data class RunSetup(
     val levelInset: Double = 3.0,
     /** Leveling: the deepest a touch may go below the stock top (Settings; 2 mm, Jimmy 2026-11-19). */
     val levelBelow: Double = LEVEL_BELOW_MM,
+    /** Measure the tool on the setter (M491) before the file, when nothing else will ([ToolMeasure.Before]). On every run. */
+    val measureTool: Boolean = true,
 ) {
     /** The custom anchor sets Z too (it has one and it's wanted). */
     val anchorSetsZ get() = origin == Origin.CUSTOM && anchor?.z != null && useAnchorZ
@@ -165,6 +167,52 @@ data class RunSetup(
 
 /** Default for how far below the stock top a leveling touch may go before it gives up (Settings). */
 const val LEVEL_BELOW_MM = 2.0
+
+/**
+ * Whether the tool gets measured on the setter before it cuts. The firmware measures a tool at a
+ * tool change (M6 to a different number), but an M6 to the number that's already in does nothing
+ * (stock Z1: no "needs TLO calibration" branch, 2026-11-27), so the job would run on the stored
+ * length: wrong if the bit was re-chucked or slipped. Measure tool at start covers that with M491.
+ */
+sealed class ToolMeasure {
+    /** Nothing measures [tool] before it cuts: Measure tool at start sends M491 before the file. */
+    data class Before(val tool: Int) : ToolMeasure()
+    /** The file's first tool change measures [tool], after [after] (the laser routine) if that runs first. */
+    data class AtChange(val tool: Int, val after: String?) : ToolMeasure() {
+        val note get() = "T$tool is measured during tool change" + (after?.let { " after $it" } ?: "")
+    }
+    /** Nothing to offer (no tool known, or only a probe in and no tool change). */
+    data object None : ToolMeasure()
+
+    companion object {
+        /**
+         * [firstTool]: the file's first M6 T number (null = no tool change). [cutsBeforeM6]: it cuts
+         * before that change, so with whatever is in. [current]: the machine's tool number.
+         */
+        fun plan(s: RunSetup, firstTool: Int?, cutsBeforeM6: Boolean, current: Int?): ToolMeasure {
+            val changeFirst = firstTool != null && !cutsBeforeM6
+            // The laser routine runs with T0 in, so the file's first M6 is always a real change.
+            if (s.needsLaser) return if (changeFirst) AtChange(firstTool!!, when {
+                s.leveling -> "leveling"
+                s.zOn -> "Z probe"
+                else -> "the margin scan"
+            }) else None
+            val cutter = current?.takeIf { it > 0 && !com.z1pendant.isProbeTool(it) }
+            return when {
+                cutter == null -> if (changeFirst) AtChange(firstTool!!, null) else None
+                !changeFirst || firstTool == cutter -> Before(cutter)
+                else -> AtChange(firstTool!!, null)
+            }
+        }
+
+        /** What a measurement found: the new length against the stored one the job would have used. */
+        fun resultText(tool: Int, change: Double?): String = when {
+            change == null -> "T$tool measured"
+            kotlin.math.abs(change) < 0.01 -> "T$tool measured: same length as before"
+            else -> "T$tool measured: ${Fmt.fixed(kotlin.math.abs(change), 2)} mm different from its stored length"
+        }
+    }
+}
 
 object RunCommands {
     private fun n(v: Double) = Fmt.fixed(v, 3)

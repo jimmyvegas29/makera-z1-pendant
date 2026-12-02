@@ -39,7 +39,10 @@ For installing and using the app, see the [README](../README.md).
   `--no-m211` stands in for firmware without the report.
 - `python/z1sim_probe.py`: probing for the simulator: a block and a pocket to probe, G38.2/G38.6 with
   `[PRB:]`, Makera's M480.1–.10 routines, M491 and `M6 T9999` with the tool-change wait (M490.2
-  continues) and the setter calibration. `simprobe dead` makes the probe never trigger;
+  continues) and the setter calibration. A playing file's M6 to a different tool runs the same manual
+  change (it waits in state Tool for M490.2; `--tool-ok S` continues it after S seconds, for tests), an
+  M6 to the tool that's in does nothing, and every tool number has its own made-up length, so the TLO
+  changes per tool. `simprobe dead` makes the probe never trigger;
   `simprobe len <dz>` makes the setter trip dz mm higher, standing in for another probe.
 - `python/z1upload.py`: send a file to the SD card (`/sd/gcodes/…`) or fetch one, over Wi-Fi. One file,
   standard library only, so a Fusion add-in can carry it. Refuses while a job runs and never overwrites
@@ -116,6 +119,14 @@ added once to existing hotkey sets) or a file's sheet.
   `nan`, gone again a few seconds later; seen 2026-11-22), which corrects nothing. `Mesh.parse` reads `nan`
   as NaN; `Mesh.largest` is null for an empty grid. Simulator: `z1sim.py --boot-mesh empty|real`.
 - Tool change popup (`ToolChangePopup`): state `Tool`, the wanted tool from `|T:` field 3, Continue = `M490.2`.
+- Measure tool at start (`ToolMeasure.plan`, `RunController.measureThen`): an M6 to the tool that's already
+  in does nothing on the stock Z1 (the community firmware's "needs TLO calibration" branch isn't in the stock
+  dump), so a job whose first tool is the one in would cut on the stored length. `Before(tool)`: Start sends
+  `M491`, waits for "Done ATC" (an alarm/error line stops it and the job doesn't start), waits for Idle, then
+  compares `|T:` field 2 (TLO) before and after and starts the job; the result shows in the job details
+  (`MeasuredLine`). `AtChange(tool, after)`: the first M6 is a real change (the laser routine leaves T0 in, or
+  another tool is in), so the card is greyed with "Tn is measured during tool change [after Z probe]".
+  Tests: `RunModelTest.toolMeasurePlan`, `MeasureToolSimTest`.
 - Tests: `RunModelTest` (extents, the M495 line against Studio's, origin lines, CAM offset, M6 guard, mesh,
   assist/mesh status fields). The simulator (`python/z1sim.py`) answers config-get, buffer, M495 (scan, Z probe,
   leveling, P), M331/M332, M370/M375.1 and G10 L2; run on the Dell it's reached from the phone with
@@ -245,7 +256,9 @@ for a soft limit, a selection click for button presses.
 `diagnose` (sent as an `0xA2` line) returns an `0x82` frame
 `{S:…|L:…|V:…|F:…|G:light,beep,extendin,extendout,extendout_pwm|T:…|C:…|E:…|P:…|I:…|RSSI:…}` with no `ok`.
 G[0] = light (M821 on / M822 off), G[3] = vacuum / chip-clear output (`switch.extendout`, M851 on /
-M852 off). The app reads it every 3 s (not while jogging) for the Light and Vacuum toggle tiles.
+M852 off). F[0] = spindle blower (`switch.spindlefan`, P2.0, M811 on / M812 off; F[1] = its PWM %). The app
+reads it every 3 s (not while jogging) for the Light, Vacuum and Blower toggle tiles. A hotkey pair that
+only sends M811 / M812 (people made their own before the built-in) is folded into one Blower toggle on load.
 
 ## Spindle
 Start: `M3 S<rpm>`; stop: `M5`. The status line carries both things the tile needs, every poll:

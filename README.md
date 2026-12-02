@@ -25,7 +25,7 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
   - **move**: type a position (*Go to*) or a distance (*Move by*) and send it, with the exact G-code shown first.
   - **zero**: set the axis to 0. Press again before moving (it reads **undo**) to get the old value back,
     like a DRO's zero/recall. Settings can make it a 1.5 s hold instead of a tap.
-- **Hotkeys**: your own buttons for built-in actions (home, unlock, zero, light, vacuum, feed…),
+- **Hotkeys**: your own buttons for built-in actions (home, unlock, zero, light, vacuum, blower, feed…),
   G-code, or multi-step sequences. Optional "ask before running" and "only when Idle" guards.
   Bind any hotkey to a physical button: volume keys, Bluetooth remotes and gamepads, USB keyboards.
   Import/export the whole set as a file.
@@ -58,6 +58,12 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
      run. All of them use the **laser probe**: the pendant swaps it in or measures it on the tool setter
      first, and only carries on when its length is the laser probe's. During the swap, the main button
      reads **Next** and continues it.
+     **Measure tool at start** (on every run) measures the cutting tool on the tool setter before the
+     job when nothing else would: the job's first tool is the one already in (the Z1 skips a tool change
+     to the tool that's in, so a re-chucked or slipped bit would cut at its old length), or the file cuts
+     before its first tool change. When the job's first tool change will measure it anyway, the card says
+     so ("T5 is measured during tool change after Z probe") and is greyed. The job's details then show
+     how far the new length is from the stored one.
   3. **Assist**: auto vacuum, auto blow, bed clean, anti-static (they stay on in the machine).
   4. **Run**: the estimated machine time, the number of tool changes, each tool in the order it's used
      with its own time, the **precheck routine** (what runs before the first cut, if anything), origin
@@ -107,8 +113,8 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
 - **Update check**: when the app starts it asks GitHub whether there's a newer release and shows
   what's new. On Android, **Update** downloads it, checks it and installs it (Android asks you to
   confirm); on iPhone it opens the release page. Can be turned off in Settings.
-- **Toggles that show state**: the Light and Vacuum tiles are bright when on, dim when off (read back
-  from the machine).
+- **Toggles that show state**: the Light, Vacuum and Blower (spindle fan) tiles are bright when on, dim
+  when off (read back from the machine).
 - **Spindle**: the Spindle tile is dim while off; tap it for the start box (always asks): pick a preset
   (up to the Z1's 13,000 RPM max) or type an RPM. It remembers the last one. While it runs, the tile
   turns blue and shows the live RPM, also during a job; tap it to stop (it asks first, every time). It refuses to start with no tool or the probe loaded
@@ -196,7 +202,7 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
   <img src="docs/screenshots/16_files.png" width="160" alt="Files: the SD card, and a file's sheet with Run">
   <img src="docs/screenshots/26_upload.png" width="160" alt="Upload to the Z1: choose a file, or Cancel">
   <img src="docs/screenshots/17_run_origin.png" width="160" alt="Run: the origin, a custom anchor with its saved Z">
-  <img src="docs/screenshots/18_run_checks.png" width="160" alt="Run: Z probe, margin scan and auto leveling">
+  <img src="docs/screenshots/18_run_checks.png" width="160" alt="Run: Z probe, margin scan, auto leveling and measure tool">
   <img src="docs/screenshots/19_run_summary.png" width="160" alt="Run: time, tools and the precheck routine">
   <br><sub>Files and the upload sheet, then Run: the origin, the checks, and the summary with Start job.</sub>
 </p>

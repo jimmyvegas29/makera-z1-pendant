@@ -49,7 +49,7 @@ class JobProgressSimTest {
         simDir = File(System.getProperty("java.io.tmpdir"), "z1sim_sd_${System.nanoTime()}").apply { mkdirs() }
         File(simDir, "boss.cnc").writeText(BOSS)            // the sim's SD folder is /sd/gcodes
         sim = try {
-            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--sd", simDir.path, "--speed", "4")
+            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--tool-ok", "1", "--sd", simDir.path, "--speed", "4")
                 .redirectErrorStream(true).redirectOutput(File(System.getProperty("java.io.tmpdir"), "z1sim_progress_test.log")).start()
         } catch (_: Exception) { null }
         assumeTrue("python not runnable", sim != null)

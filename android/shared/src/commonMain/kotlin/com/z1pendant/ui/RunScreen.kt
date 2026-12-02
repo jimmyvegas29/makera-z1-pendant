@@ -40,6 +40,8 @@ import com.z1pendant.run.Origin
 import com.z1pendant.run.RunController
 import com.z1pendant.run.RunController.LaserPhase
 import com.z1pendant.run.RunController.ScanPhase
+import com.z1pendant.run.RunController.MeasurePhase
+import com.z1pendant.run.ToolMeasure
 import com.z1pendant.run.RunSetup
 import com.z1pendant.util.Fmt
 import com.z1pendant.run.ANCHOR_LENGTH
@@ -489,6 +491,34 @@ private fun ChecksStep(vm: AppViewModel, st: MachineStatus?) {
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
         }
     }
+    MeasureToolCard(vm, s, st)
+}
+
+/**
+ * Measure tool at start: on (every run) when nothing else measures the tool before it cuts; greyed
+ * with the reason when the file's first tool change will. Not shown when there's nothing to measure.
+ */
+@Composable
+private fun MeasureToolCard(vm: AppViewModel, s: RunSetup, st: MachineStatus?) {
+    val r = vm.run
+    @Suppress("UNUSED_VARIABLE") val load by r.load.collectAsState()      // re-plan once the file is read
+    val plan = r.measurePlan(st)
+    if (plan is ToolMeasure.None) return
+    val before = plan is ToolMeasure.Before
+    Box3 {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Measure tool at start", fontWeight = FontWeight.SemiBold,
+                    color = if (before) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(when (plan) {
+                    is ToolMeasure.Before -> "Measures T${plan.tool} on the tool setter first. It's already in, so its tool change won't."
+                    is ToolMeasure.AtChange -> plan.note
+                    else -> ""
+                }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(if (before) s.measureTool else true, { r.update(s.copy(measureTool = it)) }, enabled = before)
+        }
+    }
 }
 
 @Composable
@@ -627,7 +657,11 @@ private fun RunStep(vm: AppViewModel, st: MachineStatus?) {
     }
 
     // Precheck routine: what the machine does before the file's first line, in the order it does it.
+    val measurePlan = r.measurePlan(st)
+    val measure by r.measure.collectAsState()
     val pre = buildList {
+        if (measurePlan is ToolMeasure.Before && s.measureTool)
+            add("Measure T${measurePlan.tool}" to "On the tool setter, in case it moved in the collet")
         if (s.marginAtStart) add("Scan the margin" to "The laser traces the cutting area, so you can see it's on the stock")
         if (s.zOn) add("Probe Z" to ("Sets Z zero on the stock top, " +
             if (s.zAtX == null && s.zAtY == null) "at the middle of the cutting area" else "at the point you set"))
@@ -649,17 +683,29 @@ private fun RunStep(vm: AppViewModel, st: MachineStatus?) {
                 }
             }
         }
-        // Everything in the routine uses the laser probe.
-        val (c, t) = when (laser.phase) {
-            LaserPhase.NONE -> muted to "Uses the laser probe. It's checked when you tap Start."
-            LaserPhase.OK -> Ok to "Laser probe checked"
-            LaserPhase.CHECKING -> MaterialTheme.colorScheme.primary to "Checking the laser probe…"
-            LaserPhase.WRONG -> Bad to "Not the laser probe"
-            LaserPhase.FAILED -> Bad to "Laser probe not confirmed"
+        // The scan, Z probe and leveling use the laser probe (measuring the tool never runs with them).
+        if (s.needsLaser) {
+            val (c, t) = when (laser.phase) {
+                LaserPhase.NONE -> muted to "Uses the laser probe. It's checked when you tap Start."
+                LaserPhase.OK -> Ok to "Laser probe checked"
+                LaserPhase.CHECKING -> MaterialTheme.colorScheme.primary to "Checking the laser probe…"
+                LaserPhase.WRONG -> Bad to "Not the laser probe"
+                LaserPhase.FAILED -> Bad to "Laser probe not confirmed"
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(c))
+                Text("  $t", fontSize = 12.5.sp, color = c)
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
-            Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(c))
-            Text("  $t", fontSize = 12.5.sp, color = c)
+        if (measure.phase != MeasurePhase.NONE) {
+            val c = when (measure.phase) {
+                MeasurePhase.DONE -> Ok; MeasurePhase.FAILED -> Bad; else -> MaterialTheme.colorScheme.primary
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(c))
+                Text("  " + (measure.note ?: ""), fontSize = 12.5.sp, color = c)
+            }
+            if (measure.phase == MeasurePhase.FAILED) Text("The job didn't start.", fontSize = 12.sp, color = muted)
         }
     }
 
@@ -818,5 +864,17 @@ fun ToolChangePopup(vm: AppViewModel) {
             }
             TextButton(onClick = { hidden = key }) { Text("Hide") }
         }
+    }
+}
+
+/** In the job's details: what Measure tool at start found, for the job it was measured for. */
+@Composable
+fun MeasuredLine(vm: AppViewModel, job: com.z1pendant.JobView) {
+    val m by vm.run.measured.collectAsState()
+    val name = job.file?.name ?: return
+    val mm = m?.takeIf { it.path.substringAfterLast('/') == name } ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(Ok))
+        Text("  ${mm.text}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

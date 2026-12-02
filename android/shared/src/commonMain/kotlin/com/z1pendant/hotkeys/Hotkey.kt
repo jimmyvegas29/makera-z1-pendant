@@ -31,7 +31,7 @@ enum class BuiltIn(val label: String) {
     NEXT_AXIS("Next axis"), AXIS_X("Select X"), AXIS_Y("Select Y"), AXIS_Z("Select Z"), AXIS_A("Select A"),
     STEP_UP("Bigger step"), STEP_DOWN("Smaller step"),
     FEED_UP("Feed override +10%"), FEED_DOWN("Feed override −10%"), FEED_100("Feed override 100%"),
-    LIGHT_TOGGLE("Light on/off"), VACUUM_TOGGLE("Vacuum on/off"),
+    LIGHT_TOGGLE("Light on/off"), VACUUM_TOGGLE("Vacuum on/off"), BLOWER_TOGGLE("Spindle blower on/off"),
     /** Off: opens the spindle start box (always asks). Running: M5 at once. */
     SPINDLE_TOGGLE("Spindle on/off"),
     /** Opens Files to pick a job to run (the Run flow). */
@@ -140,6 +140,7 @@ data class Hotkey(
             Hotkey(label = "Z up", icon = "mi:VerticalAlignTop", kind = Kind.GCODE, steps = listOf(Step.GCode("G90\nG53 G0 Z$SAFE_Z"))),
             Hotkey(label = "Light", icon = "mi:Lightbulb", kind = Kind.BUILTIN, steps = listOf(Step.Builtin(BuiltIn.LIGHT_TOGGLE)), onlyIdle = false),
             Hotkey(label = "Vacuum", icon = "mi:Air", kind = Kind.BUILTIN, steps = listOf(Step.Builtin(BuiltIn.VACUUM_TOGGLE)), onlyIdle = false),
+            Hotkey(label = "Blower", icon = "mi:WindPower", kind = Kind.BUILTIN, steps = listOf(Step.Builtin(BuiltIn.BLOWER_TOGGLE)), onlyIdle = false),
             Hotkey(label = "Spindle", icon = "mi:Cyclone", kind = Kind.BUILTIN, steps = listOf(Step.Builtin(BuiltIn.SPINDLE_TOGGLE)), onlyIdle = false),
             Hotkey(label = "Next axis", icon = "mi:SwapHoriz", kind = Kind.BUILTIN, steps = listOf(Step.Builtin(BuiltIn.NEXT_AXIS)), onlyIdle = false, showOnMain = false),
         )
@@ -170,4 +171,23 @@ object HotkeyJson {
         val a = o["hotkeys"] as? JsonArray ?: throw IllegalArgumentException("No hotkeys array")
         return a.indices.map { Hotkey.fromJson(a.getObject(it)) }
     }
+}
+
+/**
+ * There was no blower built-in before 0.1.14, so people made their own pair: a hotkey that only
+ * sends M811 and one that only sends M812, any labels. Fold that pair into one Blower toggle, kept
+ * where the "on" one was, with its icon and both sets of button bindings, shown in the grid if
+ * either was. The label drops a trailing " on" ("Blower on" -> "Blower", "Fan ON" -> "Fan").
+ */
+fun foldBlowerPair(l: List<Hotkey>): List<Hotkey> {
+    fun isOnly(h: Hotkey, code: String) =
+        h.steps.size == 1 && (h.steps[0] as? Step.GCode)?.text?.trim().equals(code, ignoreCase = true)
+    val on = l.indexOfFirst { isOnly(it, "M811") }
+    val off = l.indexOfFirst { isOnly(it, "M812") }
+    if (on < 0 || off < 0) return l
+    val label = l[on].label.trim().replace(Regex("""(^|\s+)on$""",RegexOption.IGNORE_CASE), "").ifBlank { "Blower" }
+    val toggle = l[on].copy(label = label, kind = Kind.BUILTIN, steps = listOf(Step.Builtin(BuiltIn.BLOWER_TOGGLE)),
+        onlyIdle = false, confirm = false,
+        showOnMain = l[on].showOnMain || l[off].showOnMain, triggers = l[on].triggers + l[off].triggers)
+    return l.mapIndexedNotNull { i, h -> when (i) { on -> toggle; off -> null; else -> h } }
 }

@@ -9,6 +9,7 @@ import com.z1pendant.run.Origin
 import com.z1pendant.run.RunCommands
 import com.z1pendant.run.RunSetup
 import com.z1pendant.run.Toolpath
+import com.z1pendant.run.ToolMeasure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -160,5 +161,36 @@ class RunModelTest {
         assertEquals(false, Assist.ANTI_STATIC.state(st.sFields))
         assertEquals(0.081, st.mesh!!, 1e-9)
         assertNull(StatusParser.parse("<Idle|MPos:0,0,0|WPos:0,0,0>", 0)!!.mesh)
+    }
+
+    /** Measure tool at start: only when nothing else measures the tool before it cuts. */
+    @Test fun toolMeasurePlan() {
+        val plain = RunSetup(origin = Origin.CURRENT)
+        // Same tool as in: the firmware skips the change, so measure first.
+        assertEquals(ToolMeasure.Before(3), ToolMeasure.plan(plain, firstTool = 3, cutsBeforeM6 = false, current = 3))
+        // A different tool: its tool change measures it.
+        val other = ToolMeasure.plan(plain, 5, false, 3)
+        assertEquals(ToolMeasure.AtChange(5, null), other)
+        assertEquals("T5 is measured during tool change", (other as ToolMeasure.AtChange).note)
+        // No tool change, or cutting before it: measure what's in.
+        assertEquals(ToolMeasure.Before(3), ToolMeasure.plan(plain, null, false, 3))
+        assertEquals(ToolMeasure.Before(3), ToolMeasure.plan(plain, 5, true, 3))
+        // A probe (or nothing) in: the first change measures, or there's nothing to measure.
+        assertEquals(ToolMeasure.AtChange(5, null), ToolMeasure.plan(plain, 5, false, 9999))
+        assertEquals(ToolMeasure.AtChange(5, null), ToolMeasure.plan(plain, 5, false, -1))
+        assertEquals(ToolMeasure.None, ToolMeasure.plan(plain, null, false, 0))
+        assertEquals(ToolMeasure.AtChange(3, null), ToolMeasure.plan(plain, 3, false, null))     // no status yet
+        // Z probe / leveling / scan: T0 is in for them, so the first change measures the tool, after them.
+        val z = ToolMeasure.plan(plain.copy(probeZ = true), 3, false, 3) as ToolMeasure.AtChange
+        assertEquals("T3 is measured during tool change after Z probe", z.note)
+        assertEquals("T3 is measured during tool change after leveling",
+            (ToolMeasure.plan(plain.copy(probeZ = true, leveling = true), 3, false, 0) as ToolMeasure.AtChange).note)
+        assertEquals("T3 is measured during tool change after the margin scan",
+            (ToolMeasure.plan(plain.copy(marginAtStart = true), 3, false, 3) as ToolMeasure.AtChange).note)
+        assertEquals(ToolMeasure.None, ToolMeasure.plan(plain.copy(probeZ = true), null, false, 3))
+        // The result line.
+        assertEquals("T3 measured: same length as before", ToolMeasure.resultText(3, 0.004))
+        assertEquals("T3 measured: 0.42 mm different from its stored length", ToolMeasure.resultText(3, -0.42))
+        assertEquals("T3 measured", ToolMeasure.resultText(3, null))
     }
 }

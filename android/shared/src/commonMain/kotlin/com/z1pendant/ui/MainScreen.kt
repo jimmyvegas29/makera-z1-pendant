@@ -387,7 +387,7 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
             onDetails = { d -> if (d != jobDetails) { jobDetails = d; if (d) vm.controlsOpen.value = true; vm.haptics.press() } },
             jobLine = { job?.let { j -> JobLine(j) { jobDetails = true; vm.haptics.press() } } },
             jobPanel = { job?.let { j -> JobDetails(j, st, jobTools, onMesh = { vm.run.meshShow.value = true },
-                banner = { TempBanner(vm) }, temps = { TempCard(vm) }) { jobDetails = false; vm.haptics.press() } } },
+                banner = { TempBanner(vm); MeasuredLine(vm, j) }, temps = { TempCard(vm) }) { jobDetails = false; vm.haptics.press() } } },
             alarm = { if (connected && st?.isAlarm == true) AlarmStrip(vm, st) },
             modifier = if (jobDetails) Modifier.weight(1f) else Modifier)
         }
@@ -531,13 +531,15 @@ private fun HoldZeroButton(label: String, enabled: Boolean, wide: Boolean,
 fun isSpindle(h: Hotkey) = h.steps.size == 1 &&
     (h.steps[0] as? com.z1pendant.hotkeys.Step.Builtin)?.action == com.z1pendant.hotkeys.BuiltIn.SPINDLE_TOGGLE
 
-/** On/off for toggle tiles (light, vacuum); null = not a toggle, or state unknown. */
+/** On/off for toggle tiles (light, vacuum, blower); null = not a toggle, or state unknown. */
 fun toggleState(h: Hotkey, outputs: Map<String, Boolean>, connected: Boolean): Boolean? {
-    val isLight = h.steps.size == 1 &&
-        (h.steps[0] as? com.z1pendant.hotkeys.Step.Builtin)?.action == com.z1pendant.hotkeys.BuiltIn.LIGHT_TOGGLE
-    val isVacuum = h.steps.size == 1 &&
-        (h.steps[0] as? com.z1pendant.hotkeys.Step.Builtin)?.action == com.z1pendant.hotkeys.BuiltIn.VACUUM_TOGGLE
-    return if (!connected) null else if (isLight) outputs["light"] else if (isVacuum) outputs["vacuum"] else null
+    if (!connected || h.steps.size != 1) return null
+    return when ((h.steps[0] as? com.z1pendant.hotkeys.Step.Builtin)?.action) {
+        com.z1pendant.hotkeys.BuiltIn.LIGHT_TOGGLE -> outputs["light"]
+        com.z1pendant.hotkeys.BuiltIn.VACUUM_TOGGLE -> outputs["vacuum"]
+        com.z1pendant.hotkeys.BuiltIn.BLOWER_TOGGLE -> outputs["blower"]
+        else -> null
+    }
 }
 
 fun fmtPos(v: Double?, connected: Boolean) = if (v == null || !connected) "---.---" else Fmt.fixed(v, 3, width = 9)

@@ -8,6 +8,7 @@ import com.z1pendant.hotkeys.Hotkey
 import com.z1pendant.hotkeys.HotkeyJson
 import com.z1pendant.hotkeys.HotkeyRunner
 import com.z1pendant.hotkeys.Trigger
+import com.z1pendant.hotkeys.foldBlowerPair
 import com.z1pendant.jog.JogEngine
 import com.z1pendant.link.ConnState
 import com.z1pendant.link.MachineName
@@ -873,6 +874,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
             BuiltIn.FEED_100 -> d.feedOverride(100)
             BuiltIn.LIGHT_TOGGLE -> toggleOutput("light") { d.light(it) }
             BuiltIn.VACUUM_TOGGLE -> toggleOutput("vacuum") { d.vacuum(it) }
+            BuiltIn.BLOWER_TOGGLE -> toggleOutput("blower") { d.blower(it) }
             BuiltIn.SPINDLE_TOGGLE -> spindleToggle()
             BuiltIn.RUN_JOB -> { runPick.value = true; null }
         }
@@ -939,6 +941,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
             else h
         val out = fold(fold(list, "Light on", "M821", "Light off", "M822", "Light", BuiltIn.LIGHT_TOGGLE),
             "Vacuum on", "M851", "Vacuum off", "M852", "Vacuum", BuiltIn.VACUUM_TOGGLE).map(::fixZ).map(::spindle)
+            .let(::foldBlowerPair)
         if (out != list) hotkeyFile.writeText(HotkeyJson.export(out))
         return out
     }

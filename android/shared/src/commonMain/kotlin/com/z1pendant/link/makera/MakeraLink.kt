@@ -357,6 +357,8 @@ class MakeraLink(
         // G = light, beep, extendin, extendout state, extendout pwm (community SimpleShell::diagnose_command)
         f["G"]?.getOrNull(0)?.trim()?.let { m["light"] = it == "1" }
         f["G"]?.getOrNull(3)?.trim()?.let { m["vacuum"] = it == "1" }
+        // F = spindlefan switch state, value (Makera SimpleShell::diagnose_command)
+        f["F"]?.getOrNull(0)?.trim()?.let { m["blower"] = it == "1" }
         outputs.value = m
     }
 

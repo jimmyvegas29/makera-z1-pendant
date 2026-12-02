@@ -31,6 +31,12 @@ CHANGE_XY = (-9.89, -13.58)                            # anchor1 + toolrack_offs
 PROBE_TOOLS = (0, 9999)
 
 
+def tool_dz(n: int) -> float:
+    """How much longer than the probe tool n sticks out (mm): the setter touches that much higher and the
+    TLO grows by it. Made up but fixed per tool number, so a tool change visibly changes the TLO."""
+    return 0.0 if n in PROBE_TOOLS or n < 0 else ((n * 7) % 9 - 4) * 1.25 + 0.4
+
+
 SHAPE = {"skew": 0.0, "lean": 0.0, "bow": 0.0}      # degrees (simprobe skew / lean), mm (simprobe bow)
 
 
@@ -86,6 +92,10 @@ class ProbeSim:
         self.queue.append((tgt, feed, self.feed_line, "guard" if guard else None))
         return self._wait_idle_locked()
 
+    def cal_tool(self) -> int:
+        """The tool on the setter: the one in, or during a change (number -1) the one asked for."""
+        return self.tool if self.tool >= 0 else self.tool_target
+
     def probe_on(self) -> bool:
         return self.tool in PROBE_TOOLS
 
@@ -114,7 +124,7 @@ class ProbeSim:
         hit = None
         if code == 38.6:                                   # tool setter, Z only
             sx, sy, sz = SETTER
-            sz += self.setter_dz
+            sz += self.setter_dz + tool_dz(self.cal_tool())
             if abs(start[0] - sx) < 3 and abs(start[1] - sy) < 3 and start[2] >= sz >= start[2] + dist:
                 hit = sz
         elif not self.probe_dead:
@@ -193,7 +203,7 @@ class ProbeSim:
                 return ["ok\r\n"]
             return ["ok\r\n"]
         if any(abs(x - 493.1) < 1e-6 for x in m):
-            self.tlo = -0.043; return ["ok\r\n"]
+            self.tlo = -0.043 + tool_dz(self.cal_tool()); return ["ok\r\n"]
         if any(abs(x - 491) < 1e-6 for x in m) and not any(abs(x - 491.1) < 1e-6 for x in m):
             if not self.homed:
                 return ["ALARM: Need to home first\r\n", "ok\r\n"]

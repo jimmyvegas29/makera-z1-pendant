@@ -62,7 +62,7 @@ class JobSimTest {
             M30
         """.trimIndent() + "\n")
         sim = try {
-            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--sd", simDir.path)
+            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--tool-ok", "1", "--sd", simDir.path)
                 .redirectErrorStream(true).redirectOutput(File(System.getProperty("java.io.tmpdir"), "z1sim_job_test.log")).start()
         } catch (_: Exception) { null }
         assumeTrue("python not runnable", sim != null)

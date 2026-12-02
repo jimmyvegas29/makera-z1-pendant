@@ -147,6 +147,7 @@ interface Dialect {
     fun feedOverride(percent: Int): List<String>
     fun light(on: Boolean): List<String>
     fun vacuum(on: Boolean): List<String>
+    fun blower(on: Boolean): List<String>
     fun spindleOn(rpm: Int): List<String>
     fun spindleOff(): List<String>
     /** "Tool [n] is in the spindle": no motion; the firmware saves it, and marks its length not measured. */
@@ -171,6 +172,9 @@ object GrblishDialect : Dialect {
     override fun light(on: Boolean) = listOf(if (on) "M821" else "M822")
     // Z1 config: switch.extendout (P2.2, the vacuum / chip-clear output) on M851 / off M852.
     override fun vacuum(on: Boolean) = listOf(if (on) "M851" else "M852")
+    // Z1 config: switch.spindlefan (P2.0, the blower on the spindle head) on M811 / off M812;
+    // M811 alone runs it at the switch's default_on_value.
+    override fun blower(on: Boolean) = listOf(if (on) "M811" else "M812")
     override fun spindleOn(rpm: Int) = listOf("M3 S$rpm")
     override fun spindleOff() = listOf("M5")
     // M493.2 T = set the current tool (Makera's app sends it too; community ATCHandler saves it to EEPROM).

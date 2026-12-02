@@ -69,6 +69,11 @@ class RunController(
     enum class ScanPhase { NONE, RUNNING, DONE, FAILED }
     data class Scan(val phase: ScanPhase, val note: String? = null)
 
+    enum class MeasurePhase { NONE, RUNNING, DONE, FAILED }
+    data class Measure(val phase: MeasurePhase, val note: String? = null)
+    /** The measurement Start made for the job at [path]: shown in the job's details while it runs. */
+    data class Measured(val path: String, val text: String)
+
     /** The Run screen is open. */
     val active = MutableStateFlow(false)
     val path = MutableStateFlow<String?>(null)
@@ -93,8 +98,13 @@ class RunController(
     val meshShow = MutableStateFlow(false)
     /** Set once the job was started: the screen closes. */
     val started = MutableStateFlow(false)
+    /** Measure tool at start (M491 before the file): its progress on the Run page. */
+    val measure = MutableStateFlow(Measure(MeasurePhase.NONE))
+    val measured = MutableStateFlow<Measured?>(null)
 
     private var afterLaser: (() -> Unit)? = null
+    /** The M491 in progress: completes with "" when it's done, or the machine's error line. */
+    private var measureWait: CompletableDeferred<String>? = null
     private var loadJob: Job? = null
     private var scanSawStart = false
 
@@ -118,6 +128,7 @@ class RunController(
         path.value = file; step.value = 0; error.value = null; started.value = false
         applied.value = null; probed3d.value = false; scan.value = Scan(ScanPhase.NONE)
         laser.value = Laser(LaserPhase.NONE); laserAsk.value = false; afterLaser = null
+        measure.value = Measure(MeasurePhase.NONE); measured.value = null
         camOffset.value = null
         setup.value = RunSetup(
             // Scan and leveling at start begin off on every run (Jimmy, 2026-11-19); the numbers are remembered.
@@ -355,6 +366,7 @@ class RunController(
     // ---- Start ----------------------------------------------------------------------------------
     /** What still blocks Start, or null. */
     fun startBlock(st: MachineStatus?): String? {
+        if (measure.value.phase == MeasurePhase.RUNNING) return "Measuring the tool."
         ready(st)?.let { return it }
         val l = load.value
         if (l !is Load.Ready) return if (l is Load.Failed) l.why else "Still reading the toolpath."
@@ -387,7 +399,49 @@ class RunController(
                 close()
             }
         }
-        if (s.needsLaser) withLaser(go) else go()
+        val plan = measurePlan(link.status.value)
+        when {
+            s.needsLaser -> withLaser(go)
+            plan is ToolMeasure.Before && s.measureTool -> measureThen(plan.tool, go)
+            else -> go()
+        }
+    }
+
+    /** Whether Start measures the tool, or why it needn't (see [ToolMeasure.plan]); None until the file is read. */
+    fun measurePlan(st: MachineStatus?): ToolMeasure {
+        val l = load.value as? Load.Ready ?: return ToolMeasure.None
+        return ToolMeasure.plan(setup.value, l.tools?.changes?.firstOrNull()?.tool, l.cutsBeforeM6, st?.tool)
+    }
+
+    /**
+     * M491 (the setter routine for the tool that's in), then [then] once the machine is Idle again.
+     * The TLO before and after says how far off the stored length was. A failure stops here: the job
+     * doesn't start.
+     */
+    private fun measureThen(tool: Int, then: () -> Unit) {
+        val before = link.status.value?.tlo
+        val done = CompletableDeferred<String>()
+        measureWait = done
+        measure.value = Measure(MeasurePhase.RUNNING, "Measuring T$tool on the tool setter…")
+        log("▶ run: measure T$tool (M491)")
+        onSend(); link.sendLine("M491")
+        scope.launch {
+            val err = withTimeoutOrNull(120_000) { done.await() } ?: "The measurement didn't finish within 2 minutes."
+            measureWait = null
+            if (err.isNotEmpty()) { measure.value = Measure(MeasurePhase.FAILED, err); return@launch }
+            val idle = withTimeoutOrNull(15_000) {
+                while (link.status.value?.isIdle != true) kotlinx.coroutines.delay(100)
+                kotlinx.coroutines.delay(300)                         // a status after M493.1 carries the new TLO
+                true
+            }
+            if (idle != true) { measure.value = Measure(MeasurePhase.FAILED, "The machine didn't come back to Idle after measuring."); return@launch }
+            val after = link.status.value?.tlo
+            val text = ToolMeasure.resultText(tool, if (before != null && after != null) after - before else null)
+            log("▶ run: $text (TLO ${before ?: "?"} → ${after ?: "?"})")
+            measure.value = Measure(MeasurePhase.DONE, text)
+            measured.value = Measured(path.value ?: "", text)
+            if (active.value) then()                                  // closed the Run page meanwhile: don't start
+        }
     }
 
     // ---- machine messages -----------------------------------------------------------------------
@@ -396,6 +450,12 @@ class RunController(
     private fun onMessage(m: String) {
         configRe.find(m)?.let { r ->
             configWait[r.groupValues[1]]?.complete(r.groupValues[2].toDouble())
+        }
+        measureWait?.let { w ->
+            when {
+                m.startsWith("Done ATC") -> w.complete("")
+                ProbeController.isStop(m) -> w.complete(ProbeController.friendly(m))
+            }
         }
         if (scan.value.phase == ScanPhase.RUNNING) {
             when {

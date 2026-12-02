@@ -54,7 +54,7 @@ class TempSimTest {
         // Starts at 62 °C and gains 240 °C/min with the spindle on: warns at 70 within ~2 s, halts past 75.
         // No M5: the sim runs M3/M5 as soon as it reads them, not in step with the moves.
         sim = try {
-            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--sd", simDir.path,
+            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--tool-ok", "1", "--sd", simDir.path,
                 "--heat", "240", "--spindle-temp", "62", "--spindle-max", "75")
                 .redirectErrorStream(true).redirectOutput(File(System.getProperty("java.io.tmpdir"), "z1sim_temp_test.log")).start()
         } catch (_: Exception) { null }
@@ -82,7 +82,8 @@ class TempSimTest {
         link.sendLine("play hot.cnc")
 
         withTimeout(10_000) { while (vm.job.value == null) delay(20) }
-        try { withTimeout(15_000) { while (vm.tempWarn.value == null) delay(20) } }
+        // The T2 change comes first: the sim runs the real one (change position, setter touch), ~20 s.
+        try { withTimeout(45_000) { while (vm.tempWarn.value == null) delay(20) } }
         catch (e: Exception) { System.err.println(vm.console.value.takeLast(60).joinToString("\n")); System.err.println(link.status.value?.raw); throw e }
         assertEquals(TempWarn.SPINDLE, vm.tempWarn.value)
         assertEquals(1, buzzes)

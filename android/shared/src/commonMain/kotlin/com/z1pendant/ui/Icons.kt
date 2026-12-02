@@ -33,6 +33,7 @@ val HotkeyIcons: Map<String, ImageVector> = linkedMapOf(
     "Air" to Icons.Filled.Air,
     "CleaningServices" to Icons.Filled.CleaningServices,
     "Cyclone" to Icons.Filled.Cyclone,
+    "WindPower" to Icons.Filled.WindPower,
     "Toys" to Icons.Filled.Toys,
     "Block" to Icons.Filled.Block,
     "Stop" to Icons.Filled.Stop,
