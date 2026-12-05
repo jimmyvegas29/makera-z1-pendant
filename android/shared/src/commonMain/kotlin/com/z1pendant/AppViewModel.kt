@@ -262,7 +262,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
         watchedBeforeDrop = false                                  // back into a running job: leave its overrides alone
         if (job.value == null) {                                   // a job started (or we joined one): which file?
             link.queryJobFile(); jobPace.reset()
-            if (!rejoined) jobStarted.value = true                 // the drawer opens expanded once (MainScreen)
+            if (!rejoined) { jobStarted.value = true; assistReset.jobStarted() }   // the drawer opens expanded once (MainScreen)
             // A new job's temperatures start over; back into the same one after a dropped link, they carry on.
             if (!rejoined || temps.value == null) { tempTrace.reset(nowMs()); temps.value = tempTrace.view() } else tempTrace.resume()
         }
@@ -296,6 +296,20 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
         // The job's leveling grid must not outlive it: the firmware applies a grid to every move
         // (jogs too) until it's cleared. Cancel job clears it itself (after the alarm is cleared).
         if (st.mesh != null && !stopping && !st.isAlarm) { log("▶ job ended: leveling grid cleared (M370)"); link.sendLine("M370") }
+        // Vacuum, blow, bed clean, anti-static: off once the machine is Idle (assistAfterJob).
+        assistReset.jobEnded()
+    }
+
+    private val assistReset = com.z1pendant.run.AssistReset()
+
+    /** After a job: the assist modes it ran with go off, so a later spindle start doesn't bring them back. */
+    private fun assistAfterJob(st: MachineStatus?) {
+        if (st == null) return
+        val busy = stopping || link.conn.value != ConnState.Connected || "|P:1234,50,1200" in st.raw
+        val off = assistReset.check(st.state, st.job != null, st.sFields, busy)
+        if (off.isEmpty()) return
+        log("▶ job over: ${off.joinToString { it.label.lowercase() }} off (${off.joinToString(" ") { it.off }})")
+        off.forEach { link.sendLine(it.off) }
     }
 
     /**
@@ -351,8 +365,14 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
     val controlsOpen = MutableStateFlow(false)
     /** The pendant's own motion, which doesn't open the drawer by itself. */
     val ownMotion = OwnMotion()
-    /** Whether the machine's current motion is the pendant's own; re-checked on every status (see init). */
-    val ownMotionActive = MutableStateFlow(false)
+    /**
+     * Something other than the pendant is moving the machine (Run or Home that isn't [ownMotion]), e.g.
+     * a job from Makera Studio. Worked out here, from the same status [ownMotion] judged, and read by
+     * the drawer as one value. (The drawer used to combine the status and an own-motion flag as two
+     * separate flows; a frame could see a jog's first Run before the flag caught up, and the drawer
+     * flashed open for a moment. User videos 2026-12-04.)
+     */
+    val foreignMotion = MutableStateFlow(false)
     /** While arranging: the working order (ids). Saved by [saveArrangement]. */
     val arrangeOrder = MutableStateFlow<List<String>?>(null)
 
@@ -444,9 +464,12 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
         viewModelScope.launch {
             link.status.collect { st ->
                 trackJob(st)
+                assistAfterJob(st)
                 trackTemps(st)
-                ownMotionActive.value = ownMotion.isOwn(st?.state, link.conn.value == ConnState.Connected, nowMs(),
+                val connected = link.conn.value == ConnState.Connected
+                val own = ownMotion.isOwn(st?.state, connected, nowMs(),
                     hotkeyRunning = runner.running.value != null, lastJogAt = jog.lastJogAt)
+                foreignMotion.value = isForeignMotion(st?.state, connected, own)
             }
         }
         viewModelScope.launch { runner.lastError.collect { it?.let { e -> snack.tryEmit(e); runner.lastError.value = null } } }
@@ -1142,6 +1165,10 @@ data class SpindleSlide(val target: Double, val pct: Double, val lo: Int, val hi
 fun spindleSlideFor(target: Double, pct: Double) = SpindleSlide(target, pct,
     lo = kotlin.math.round(target * 0.5).toInt(),
     hi = kotlin.math.round(minOf(SPINDLE_MAX_RPM.toDouble(), target * 2.0)).toInt())
+
+/** Run or Home that the pendant didn't start (see [AppViewModel.foreignMotion]). */
+fun isForeignMotion(state: String?, connected: Boolean, own: Boolean) =
+    connected && !own && (state.equals("Run", true) || state.equals("Home", true))
 
 /**
  * Probe tool numbers (community firmware ATCHandler: "a 3-axis probe must be installed (tool 0,

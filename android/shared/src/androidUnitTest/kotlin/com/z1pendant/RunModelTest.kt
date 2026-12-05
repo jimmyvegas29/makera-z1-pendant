@@ -2,6 +2,7 @@ package com.z1pendant
 
 import com.z1pendant.link.StatusParser
 import com.z1pendant.run.Assist
+import com.z1pendant.run.AssistReset
 import com.z1pendant.run.CamOffset
 import com.z1pendant.run.Extents
 import com.z1pendant.run.Mesh
@@ -161,6 +162,32 @@ class RunModelTest {
         assertEquals(false, Assist.ANTI_STATIC.state(st.sFields))
         assertEquals(0.081, st.mesh!!, 1e-9)
         assertNull(StatusParser.parse("<Idle|MPos:0,0,0|WPos:0,0,0>", 0)!!.mesh)
+    }
+
+    /** After a job (finished or cancelled) the armed assist modes go off, once, when the Z1 is Idle. */
+    @Test fun assistOffAfterJob() {
+        val armed = "0.0,10000.0,100.0,1,28.9,23.0,1,0,0,1".split(",")   // vacuum, blow, anti-static on
+        val r = AssistReset()
+        // Nothing before a job has ended.
+        assertTrue(r.check("Idle", false, armed, busy = false).isEmpty())
+        r.jobEnded()
+        // Not while a cancel is still being cleared (Alarm, or the Stop sequence running), not while
+        // the bed clean pass or the spindle keeps it in Run, not with a job running.
+        assertTrue(r.check("Alarm", false, armed, busy = false).isEmpty())
+        assertTrue(r.check("Idle", false, armed, busy = true).isEmpty())
+        assertTrue(r.check("Run", false, armed, busy = false).isEmpty())
+        assertTrue(r.check("Idle", true, armed, busy = false).isEmpty())
+        // Idle: the modes that are on, once.
+        assertEquals(listOf(Assist.VACUUM, Assist.BLOW, Assist.ANTI_STATIC), r.check("Idle", false, armed, busy = false))
+        assertEquals(listOf("M332", "M332.1", "M332.4"), listOf(Assist.VACUUM, Assist.BLOW, Assist.ANTI_STATIC).map { it.off })
+        assertTrue(r.check("Idle", false, armed, busy = false).isEmpty())
+        // Nothing armed: nothing sent, and nothing left pending.
+        r.jobEnded()
+        assertTrue(r.check("Idle", false, "0.0,0.0,100.0,0,28.9,23.0,0,0,0,0".split(","), busy = false).isEmpty())
+        assertTrue(r.check("Idle", false, armed, busy = false).isEmpty())
+        // A new job before the machine went Idle: it runs with what's armed, its own end turns them off.
+        r.jobEnded(); r.jobStarted()
+        assertTrue(r.check("Idle", false, armed, busy = false).isEmpty())
     }
 
     /** Measure tool at start: only when nothing else measures the tool before it cuts. */

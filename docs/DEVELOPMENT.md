@@ -1,7 +1,8 @@
 # Z1 Pendant: developer notes
 
 How the app talks to the machine, how jogging works, and what has been confirmed on a real Z1 Pro.
-For installing and using the app, see the [README](../README.md).
+For installing and using the app, see the [README](../README.md). For how the code is put together
+(state, screens, protocol paths, rules for changing it), start with [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Source layout
 - `android/`: the Gradle project (Kotlin 2.2, Compose Multiplatform 1.9, minSdk 31). Build the
@@ -286,8 +287,11 @@ at Idle if it opened itself. `OwnMotion` tracks the pendant's own motion: jogs, 
 hotkeys count from the moment they are sent until the machine has been busy and is Idle again (or 1.5 s if it
 never starts). The firmware acks a line when it is queued, not when the move ends, so the ack can't be
 used. It used to count a jog as the pendant's only for 1.5 s after the last click, and typed moves not at
-all, so a long jog step or a typed move opened the drawer. The view model re-checks it once per status (`ownMotionActive`),
-not while the screen redraws.
+all, so a long jog step or a typed move opened the drawer. The view model re-checks it once per status and publishes the
+result as one flow, `foreignMotion` (Run or Home that isn't ours), not while the screen redraws. Until
+2026-12-04 the drawer combined `link.status` with a separate own-motion flow; a user's videos showed
+it flashing open for ~0.3 s as a jog started (one frame saw the new Run with the stale flag), on any
+jog, spindle on or off.
 
 ## Jobs (confirmed on the Z1 2026-11-15, log in the parent project's reference/)
 - **A job is playing iff the status has `|P:line,percent,elapsed s|`** (stock: 3 fields). It isn't there
@@ -325,6 +329,12 @@ not while the screen redraws.
 - When a job ends (`|P:` gone for 3 statuses), the app puts feed and spindle overrides back to 100 %:
   the firmware keeps them across jobs, and an 85 % left over from earlier made a later job's S13000
   run at ~11,050.
+- The assist modes (vacuum `M331`, blow `M331.1`, bed clean `.2`, anti-static `.4`) are RAM flags in the
+  firmware (Makera `SimpleShell.cpp`): only `M332[.n]` or a power cycle clears them, not a job's end, a
+  halt or `$X`. Every M3 turns on the Ext port (vacuum) and the spindle fan (blow) while they're armed, so
+  after a job with them on, a hand-started spindle brought both on (seen 2026-12-04). The app turns them
+  off at the first Idle after a job ends or is cancelled. `M332.1` only clears the flag: sent with the
+  spindle turning, the fan stays on (M5 skips it), hence the wait for Idle.
 - `?` in tool names (e.g. `(T4  30? ? 0.3 engraver …)`) are in the file itself: Fusion's post writes
   ASCII and replaces °, ×, ″ … with `?`. Name tools in ASCII in Fusion to avoid it.
 - The Wi-Fi board takes about 3 clients at once; more get `0x91` "maximum number of client connections".

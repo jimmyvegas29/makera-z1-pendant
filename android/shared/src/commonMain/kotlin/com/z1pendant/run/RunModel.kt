@@ -308,3 +308,30 @@ enum class Assist(val label: String, val sub: String, val on: String, val off: S
     /** On/off from the raw `|S:` fields, or null if not reported. */
     fun state(sFields: List<String>?): Boolean? = sFields?.getOrNull(sIndex)?.trim()?.let { it == "1" }
 }
+
+/**
+ * Turns the assist modes off once a job is over, finished or cancelled, whoever started it. The
+ * firmware keeps them armed until M332[.n] or power-off (Makera's `SimpleShell.cpp`; nothing clears
+ * them at job end), and every later M3 starts the vacuum / blower again, a hand-started spindle
+ * included.
+ *
+ * It waits for Idle with no job: after a cancel the Z1 is in Alarm until `$X`, and after a finished
+ * job with bed clean on, the firmware runs its cleaning pass first (M486.1). Idle also means the
+ * spindle has stopped (the Z1 reads Run while it turns), which matters for blow: M332.1 only clears
+ * the flag, so sent with the spindle turning it would leave the fan running (M5 then skips it).
+ */
+class AssistReset {
+    private var pending = false
+
+    /** A job just ended (or was found ended after a dropped link). */
+    fun jobEnded() { pending = true }
+    /** A new job started: it uses whatever is armed now. */
+    fun jobStarted() { pending = false }
+
+    /** The modes to turn off now, given the latest status; empty until it's time (once per job). */
+    fun check(state: String?, jobRunning: Boolean, sFields: List<String>?, busy: Boolean): List<Assist> {
+        if (!pending || busy || jobRunning || !state.equals("Idle", true)) return emptyList()
+        pending = false
+        return Assist.entries.filter { it.state(sFields) == true }
+    }
+}

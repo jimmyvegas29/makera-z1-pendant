@@ -11,6 +11,8 @@ machine off. Not a faithful Smoothieware: just enough G-code for jogging, zeroin
     the setter), an M6 to the tool that's in does nothing; frame 0xB7 answers "path|md5" of the playing file.
   * 3D probing (z1sim_probe.py): a part to probe, G38.2/G38.6 with [PRB:], M480.1-.10, M491, M6 T with
     the tool-change wait (M490.2 continues) and the probe calibrated on the setter; `simprobe dead`.
+  * `simdropall` (test hook): close every other client's socket (a Wi-Fi drop; apps reconnect).
+  * `simfreezeall <s>` (test hook): every other client goes silent for s seconds (stall the pendant from z1client).
   * `simfreeze <s>` (test hook, no reply): this client's connection goes silent for s seconds, like
     the Z1's network stalling: nothing is read or answered, then the backlog is handled as usual.
   * Lines: G0/G1 (G90/G91, F), G4, G10 L20 P0, G92, G53, $H, $X, M220 S, M3/M5 S, M6 T, M999, anything
@@ -40,6 +42,8 @@ import z1proto as P
 from z1sim_probe import ProbeSim
 
 AXES = "XYZA"
+# simfreezeall: until when every client but the sender goes silent (the Z1's network stalling)
+FREEZE = {"until": 0.0, "by": None, "drop": None, "drop_at": 0.0}
 MAX_RATE = {"X": 3000.0, "Y": 3000.0, "Z": 1000.0, "A": 1800.0}   # mm/min (deg/min for A)
 SOFT = {"X": (-207.0, -1.0), "Y": (-206.0, -1.0), "Z": (-102.0, -1.0)}
 # Carvera Air: soft_endstop.*_min from the community firmware's config2.default (max -1 is in Robot.cpp).
@@ -553,7 +557,9 @@ class Machine(ProbeSim):
                     if self.cur[0] == "dwell":
                         dwell_end = time.time() + self.cur[1]
                 if self.cur is None:
-                    self.state = "Idle"
+                    # Kernel::get_state(): Idle only with the queue empty AND the spindle off. The
+                    # Z1 reads Run the whole time the spindle turns, moving or not.
+                    self.state = "Run" if self.spindle_on else "Idle"
                     continue
                 self.state = "Run"
                 if self.cur[0] == "dwell":
@@ -857,9 +863,16 @@ class Client(threading.Thread):
         log(f"client {self.addr} connected")
         threading.Thread(target=self.worker, daemon=True).start()
         self.slot = self.m.xfer.connect(self)
+        t0 = time.time()                       # simdropall drops clients connected before it
         last_ver = 0.0
         self.sock.settimeout(0.1)
         while True:
+            if FREEZE["drop"] not in (None, self) and t0 < FREEZE["drop_at"]:
+                log(f"{self.addr} dropped (simdropall)")
+                break
+            if FREEZE["by"] is not self and time.time() < FREEZE["until"]:
+                time.sleep(0.05)               # silent: nothing read, nothing answered
+                continue
             if time.time() - last_ver > 5:
                 self.tx(P.FIRM_VER, "SIM-1.0")
                 last_ver = time.time()
@@ -900,6 +913,18 @@ class Client(threading.Thread):
                     # which file is playing: "path|md5", or "|" (answered by the Wi-Fi board)
                     j = self.m.job
                     self.tx(0xB7, f"{j['path']}|{j['md5']}" if j else "|")
+                elif ptype == P.CTRL_MULTI and payload.strip() == b"simdropall":
+                    # test hook: close every OTHER client's socket (a Wi-Fi drop: the app reconnects)
+                    FREEZE["drop"] = self; FREEZE["drop_at"] = time.time()
+                    log(f"{self.addr} dropped the other clients")
+                    self.tx(P.NORMAL_INFO, "ok\r\n")
+                elif ptype == P.CTRL_MULTI and payload.startswith(b"simfreezeall"):
+                    # test hook: every OTHER client goes silent for s seconds (send it from z1client
+                    # to stall the pendant's link without touching the phone)
+                    FREEZE["until"] = time.time() + float(payload.split()[1])
+                    FREEZE["by"] = self
+                    log(f"{self.addr} froze the other clients for {payload.split()[1].decode()} s")
+                    self.tx(P.NORMAL_INFO, "ok\r\n")
                 elif ptype == P.CTRL_MULTI and payload.startswith(b"simfreeze"):
                     secs = float(payload.split()[1])
                     log(f"{self.addr} frozen for {secs} s")

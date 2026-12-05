@@ -44,6 +44,20 @@ class OwnMotionTest {
         assertFalse(at(1000, "Run"))
     }
 
+    /**
+     * The user's video (2026-12-04): Idle, then a pad jog, then its first Run. The drawer reads one
+     * value judged from that same status, so there's no moment where Run is seen as someone else's.
+     */
+    @Test fun aJogsFirstRunIsNeverForeign() {
+        assertFalse(isForeignMotion("Idle", true, at(1000, "Idle")))
+        assertFalse("first Run after the jog", isForeignMotion("Run", true, at(1400, "Run", jogAt = 1300)))
+        assertFalse(isForeignMotion("Idle", true, at(1900, "Idle", jogAt = 1300)))
+        assertTrue("then a Studio job is", isForeignMotion("Run", true, at(5000, "Run", jogAt = 1300)))
+        assertTrue(isForeignMotion("Home", true, false))
+        assertFalse(isForeignMotion("Run", false, false))
+        assertFalse(isForeignMotion("Hold", true, false))
+    }
+
     @Test fun disconnectForgetsIt() {
         own.sent(1000)
         assertTrue(at(1300, "Run"))

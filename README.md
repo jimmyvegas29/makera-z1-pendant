@@ -64,7 +64,9 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
      before its first tool change. When the job's first tool change will measure it anyway, the card says
      so ("T5 is measured during tool change after Z probe") and is greyed. The job's details then show
      how far the new length is from the stored one.
-  3. **Assist**: auto vacuum, auto blow, bed clean, anti-static (they stay on in the machine).
+  3. **Assist**: auto vacuum, auto blow, bed clean, anti-static. The machine keeps them armed after the
+     job (a later spindle start would bring the vacuum and blower back on), so the app turns them off
+     once the job finishes or is cancelled.
   4. **Run**: the estimated machine time, the number of tool changes, each tool in the order it's used
      with its own time, the **precheck routine** (what runs before the first cut, if anything), origin
      and assist, then **Start job**. The old leveling mesh is always cleared first. It refuses a cutting

@@ -365,8 +365,8 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
         // it closes again once the machine is back to Idle.
         val open by vm.controlsOpen.collectAsState()
         val s = st?.state
-        val own by vm.ownMotionActive.collectAsState()
-        val machineMoving = (s.equals("Run", true) || s.equals("Home", true)) && !own
+        // Judged in the view model from one status, so a jog's first Run can't be read as foreign.
+        val machineMoving by vm.foreignMotion.collectAsState()
         // A job (|P:) keeps it open, including its Idle moments around tool changes.
         val needsControls = connected && (machineMoving || job != null || s.equals("Tool", true) ||
             s.equals("Hold", true) || s.equals("Pause", true) || s.equals("Alarm", true))
