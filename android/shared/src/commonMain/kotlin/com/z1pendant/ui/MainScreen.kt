@@ -359,16 +359,14 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
 
         // ---- bottom drawer: feed override + hold/resume/reset ----
         // Closed it's a slim handle. Swipe up (or tap) to open, swipe down to close. It opens by
-        // itself only when something other than the pendant is driving the machine or it stops:
-        // Hold, Alarm, or motion the pendant didn't start (e.g. a job started from Studio). Jogs,
-        // typed moves, console lines and hotkeys (Home, Z up, ...) don't open it (OwnMotion). If it opened itself,
-        // it closes again once the machine is back to Idle.
+        // itself only for a job (from the pendant or Studio), a tool change, Hold, Pause or Alarm,
+        // never for plain motion: jogs, typed moves, hotkeys, or another app's jogs. (It used to open
+        // for motion the pendant hadn't started too, and late statuses made quick jog taps look like
+        // that; user videos 2026-12-04/08.) If it opened itself, it closes again once that's over.
         val open by vm.controlsOpen.collectAsState()
         val s = st?.state
-        // Judged in the view model from one status, so a jog's first Run can't be read as foreign.
-        val machineMoving by vm.foreignMotion.collectAsState()
         // A job (|P:) keeps it open, including its Idle moments around tool changes.
-        val needsControls = connected && (machineMoving || job != null || s.equals("Tool", true) ||
+        val needsControls = connected && (job != null || s.equals("Tool", true) ||
             s.equals("Hold", true) || s.equals("Pause", true) || s.equals("Alarm", true))
         var autoOpened by remember { mutableStateOf(false) }
         // A job ran: once it's over (and nothing else needs the controls) the drawer closes all the

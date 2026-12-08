@@ -126,7 +126,6 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
         haptics.press()
         spindleRpm.value = rpm; prefs.edit { putInt("spindleRpm", rpm) }
         spindleStartAt = nowMs()
-        ownMotion.sent(nowMs())               // the firmware reads Run while the spindle turns: that's ours
         log("▶ spindle on, $rpm RPM")
         link.dialect.spindleOn(rpm).forEach { link.sendLine(it) }
         spindleAsk.value = false
@@ -363,16 +362,6 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
     val hotkeysExpanded = MutableStateFlow(false)
     /** Bottom drawer with feed override + Hold/Resume/Reset pulled up. */
     val controlsOpen = MutableStateFlow(false)
-    /** The pendant's own motion, which doesn't open the drawer by itself. */
-    val ownMotion = OwnMotion()
-    /**
-     * Something other than the pendant is moving the machine (Run or Home that isn't [ownMotion]), e.g.
-     * a job from Makera Studio. Worked out here, from the same status [ownMotion] judged, and read by
-     * the drawer as one value. (The drawer used to combine the status and an own-motion flag as two
-     * separate flows; a frame could see a jog's first Run before the flag caught up, and the drawer
-     * flashed open for a moment. User videos 2026-12-04.)
-     */
-    val foreignMotion = MutableStateFlow(false)
     /** While arranging: the working order (ids). Saved by [saveArrangement]. */
     val arrangeOrder = MutableStateFlow<List<String>?>(null)
 
@@ -410,12 +399,11 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
 
     /** 3D probing: setup, probe in / calibrated this session, and runs (Makera's routine or Measure only). */
     val probe = com.z1pendant.probe.ProbeController(link, viewModelScope, prefs,
-        onSend = { ownMotion.sent(nowMs()) },
         setJogEnabled = { on -> jog.enabled = on; if (!on) jog.cancelPending() })
 
     /** Running a job: origin, laser probe checks, assist modes, start (the Run flow). */
     val run = com.z1pendant.run.RunController(link, viewModelScope, prefs, probe,
-        onSend = { ownMotion.sent(nowMs()) }, log = { log(it) },
+        log = { log(it) },
         bed = { softLimits.value.bed ?: com.z1pendant.link.Bed.Z1 })
     /** Custom anchors (Settings › Anchors; Run's Custom anchor origin), saved per machine. */
     val anchors = com.z1pendant.run.AnchorsController(link, viewModelScope, prefs, target, log = { log(it) })
@@ -460,16 +448,11 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
             }
         }
         viewModelScope.launch { link.sent.collect { m -> log("→ $m") } }
-        // Own motion is tracked here, once per status, rather than while the screen redraws.
         viewModelScope.launch {
             link.status.collect { st ->
                 trackJob(st)
                 assistAfterJob(st)
                 trackTemps(st)
-                val connected = link.conn.value == ConnState.Connected
-                val own = ownMotion.isOwn(st?.state, connected, nowMs(),
-                    hotkeyRunning = runner.running.value != null, lastJogAt = jog.lastJogAt)
-                foreignMotion.value = isForeignMotion(st?.state, connected, own)
             }
         }
         viewModelScope.launch { runner.lastError.collect { it?.let { e -> snack.tryEmit(e); runner.lastError.value = null } } }
@@ -667,7 +650,6 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
 
     fun sendConsole(line: String) {
         if (line.isBlank()) return
-        ownMotion.sent(nowMs())             // typed by you: any motion it starts is the pendant's own
         link.sendLine(line.trim())          // the link logs it when it actually goes out
     }
 
@@ -758,7 +740,6 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
         if (why != null) { snack.tryEmit("Move $axis: $why"); haptics.thud(); return }
         haptics.press()
         log("▶ move $axis: ${if (relative) "by" else "to"} $value")
-        ownMotion.sent(nowMs())
         planMove(axis, value, relative).lines.forEach { link.sendLine(it) }
     }
     // ---- bed map ("Go to") --------------------------------------------------------------------
@@ -791,7 +772,6 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
         mapBlocked()?.let { snack.tryEmit("Go to: $it"); haptics.thud(); return }
         haptics.press()
         log("▶ map: go to ${t.label} (machine X ${Fmt.fixed(t.x, 3)} Y ${Fmt.fixed(t.y, 3)}, ${if (safeZ) "Z up first" else "Z stays"})")
-        ownMotion.sent(nowMs())
         com.z1pendant.map.BedMap.moveLines(t, safeZ).forEach { link.sendLine(it) }
         val safe = com.z1pendant.map.BedMap.SAFE_Z
         mapMove.value = com.z1pendant.map.MapMove(t, if (safeZ) com.z1pendant.map.MapMove.Stage.LIFT else com.z1pendant.map.MapMove.Stage.MOVE, safeZ = safeZ)
@@ -1165,10 +1145,6 @@ data class SpindleSlide(val target: Double, val pct: Double, val lo: Int, val hi
 fun spindleSlideFor(target: Double, pct: Double) = SpindleSlide(target, pct,
     lo = kotlin.math.round(target * 0.5).toInt(),
     hi = kotlin.math.round(minOf(SPINDLE_MAX_RPM.toDouble(), target * 2.0)).toInt())
-
-/** Run or Home that the pendant didn't start (see [AppViewModel.foreignMotion]). */
-fun isForeignMotion(state: String?, connected: Boolean, own: Boolean) =
-    connected && !own && (state.equals("Run", true) || state.equals("Home", true))
 
 /**
  * Probe tool numbers (community firmware ATCHandler: "a 3-axis probe must be installed (tool 0,

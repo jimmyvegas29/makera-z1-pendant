@@ -281,17 +281,19 @@ to 0.01 % (programmed = the status's target field; assumed to exclude the overri
 13,000 or 200 %, whichever is lower: the stock firmware clamps M223 to 50–200 % (community: 10–300 %), same as Makera's slider.
 
 ## Controls drawer
-The bottom drawer (feed override, Hold, Resume, Reset) opens by itself on Hold, Pause or Alarm, and when
-the machine moves without the pendant having started it (e.g. a job from Makera Studio). It closes again
-at Idle if it opened itself. `OwnMotion` tracks the pendant's own motion: jogs, typed moves, console lines and
-hotkeys count from the moment they are sent until the machine has been busy and is Idle again (or 1.5 s if it
-never starts). The firmware acks a line when it is queued, not when the move ends, so the ack can't be
-used. It used to count a jog as the pendant's only for 1.5 s after the last click, and typed moves not at
-all, so a long jog step or a typed move opened the drawer. The view model re-checks it once per status and publishes the
-result as one flow, `foreignMotion` (Run or Home that isn't ours), not while the screen redraws. Until
-2026-12-04 the drawer combined `link.status` with a separate own-motion flow; a user's videos showed
-it flashing open for ~0.3 s as a jog started (one frame saw the new Run with the stale flag), on any
-jog, spindle on or off.
+The bottom drawer (feed override, spindle override, Hold, Resume, Stop) opens by itself for a job (`|P:`,
+from the pendant, Makera Studio or anywhere), a tool change, Hold, Pause or Alarm. It closes again once
+that's over if it opened itself. It never opens for plain motion (jogs, typed moves, hotkeys, another
+app's jogs or Home); swipe it up for that (e.g. the spindle override during a manual move).
+
+Until 0.1.16 it also opened for Run or Home the pendant hadn't started (`OwnMotion`: the pendant's own
+motion counted from the send until the machine had been busy and was Idle again). That broke on quick
+jog taps (user videos 2026-12-04/08): with Wi-Fi latency one or two status replies are already on their
+way when a line goes out, and they show the machine from before it. A tap sent as the previous 1 mm move
+ended got that move's late Run and then its Idle, read them as its own start and end, and its real Run
+looked like someone else's (reproduced on the simulator with `--latency-ms 80`: 8 foreign statuses in
+81 back-to-back taps). Stamping statuses with the queries' send time fixed it, but jobs already open the
+drawer through `|P:`, so the rule only covered another app's jogs: it was dropped instead.
 
 ## Jobs (confirmed on the Z1 2026-11-15, log in the parent project's reference/)
 - **A job is playing iff the status has `|P:line,percent,elapsed s|`** (stock: 3 fields). It isn't there

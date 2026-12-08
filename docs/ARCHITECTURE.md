@@ -51,7 +51,7 @@ Paths are relative to `android/shared/src/commonMain/kotlin/com/z1pendant/` unle
 
 | Area | Files |
 |---|---|
-| Shell, state | `AppViewModel.kt` (state, actions, job tracking, hotkey load/migrate, keys), `ui/App.kt` (theme, navigation, global dialogs), `OwnMotion.kt`, `Haptics.kt`, `HapticPulse.kt`, `KeyInput.kt`, `JobTime.kt`, `JobTools.kt` |
+| Shell, state | `AppViewModel.kt` (state, actions, job tracking, hotkey load/migrate, keys), `ui/App.kt` (theme, navigation, global dialogs), `Haptics.kt`, `HapticPulse.kt`, `KeyInput.kt`, `JobTime.kt`, `JobTools.kt` |
 | Platform | `platform/Platform.kt` (interface + `expect`s); `androidMain/…/platform/*`, `AndroidHaptics.kt`, `update/AndroidUpdater.kt`; `iosMain/…/platform/*`, `IosHaptics.kt`, `update/IosUpdater.kt`, `MainViewController.kt`; `android/app/…/MainActivity.kt`, `ShareActivity.kt`; `ios/iosApp/*.swift` |
 | Link | `link/MachineLink.kt` (interface, `MachineStatus`, `Dialect`/`GrblishDialect`), `link/StatusParser.kt`, `link/SoftLimits.kt`, `link/MachineName.kt`, `link/makera/MakeraLink.kt`, `MakeraFrame.kt`, `Discovery.kt` |
 | Main screen | `ui/MainScreen.kt`, `ui/HotkeyGrid.kt`, `ui/Handwheel.kt`, `ui/JogPad.kt`, `ui/Stepper.kt`, `ui/OverrideBar.kt`, `ui/StopButtons.kt`, `ui/ResetDialog.kt`, `ui/MoveDialog.kt`, `ui/SpindleDialog.kt`, `ui/AlarmUi.kt`, `ui/JobPanel.kt`, `ui/TempUi.kt`, `ui/Icons.kt` |
@@ -71,8 +71,8 @@ Paths are relative to `android/shared/src/commonMain/kotlin/com/z1pendant/` unle
 ### Owned objects
 `link: MakeraLink`, `haptics`, `files`, `updates`, `jog: JogEngine`, `runner: HotkeyRunner`,
 `probe`, `run`, `anchors`. The UI reads `link.status`, `conn`, `outputs`, `latencyMs`, `firmware`,
-`jobFile` directly. The VM wires the controllers' `onSend` into `ownMotion.sent`, and the probe's
-"jog enabled" into `jog.enabled` + `cancelPending`.
+`jobFile` directly. The VM wires the probe's "jog enabled" into `jog.enabled` + `cancelPending`.
+(The controllers' `onSend` hooks are unused since 2026-12-08.)
 
 ### State the UI reads (all StateFlows unless noted)
 | Group | Names |
@@ -84,7 +84,7 @@ Paths are relative to `android/shared/src/commonMain/kotlin/com/z1pendant/` unle
 | Job | `job: JobView?`, `jobTools`, `jobStarted` (new job seen; MainScreen portrait consumes it to open the drawer) |
 | Temps, alarm | `temps`, `tempLimits`, `tempWarn`, `beforeAlarm`, `alarmAtS`, `haltFromMessage`, `haltTemp`, `lastAlarm` |
 | Limits | `softLimits` (default `SoftLimits.Z1`, replaced from `M211` on connect) |
-| Main screen | `onMainScreen` (**plain var, not a flow**), `editMode`, `arrangeOrder`, `hotkeysExpanded`, `controlsOpen`, `ownMotion`, `foreignMotion`, `zeroUndo` |
+| Main screen | `onMainScreen` (**plain var, not a flow**), `editMode`, `arrangeOrder`, `hotkeysExpanded`, `controlsOpen`, `zeroUndo` |
 | Bed map | `mapGrid`, `mapMove` |
 | Settings | `hapticStrength`, `volumeJog`, `keepScreenOn`, `tickMs`, `degPerClick`, `softClamp`, `zeroHold`, `hideSerial` |
 | Hotkeys | `hotkeys`, `capture` (non-null while the editor waits for "press a button") |
@@ -96,7 +96,7 @@ Paths are relative to `android/shared/src/commonMain/kotlin/com/z1pendant/` unle
    `updates.startupCheck()`, launch the collectors, connect if a target is saved and `autoConnect`.
 3. Collectors: `link.messages` (log; `ALARM` text; overheat/driver messages → `haltFromMessage` 9/14/41;
    `Done ATC` → temperature tool mark), `link.status` (alarm edge: open the sheet on entry, clear on
-   exit; per status `trackJob`, `assistAfterJob`, `trackTemps`, `foreignMotion`), `link.sent` (log), `runner.lastError`
+   exit; per status `trackJob`, `assistAfterJob`, `trackTemps`), `link.sent` (log), `runner.lastError`
    (→ snack), `link.conn` (below).
 
 **Rule:** properties declared *below* `init` (`lastAlarm`, `alarmSheet`, `stopping`, `resetAsk`,
@@ -305,7 +305,7 @@ Scrolling column: `dro`, `stepSelector`, then:
 Below the scroll, the **controls drawer** (`ControlsDrawer`): closed = a 30 dp handle ("Feed N%" ·
 "Hold · Resume · Stop/Cancel"); open = `JobDetails` (full height) or `JobLine`, Feed override,
 Spindle override, `AlarmStrip`, `StopButtons`. Tap or swipe the handle. It opens itself when the
-machine needs attention (`needsControls`: `vm.foreignMotion`, a job, Tool, Hold, Pause, Alarm) and
+machine needs attention (`needsControls`: a job, Tool, Hold, Pause, Alarm; never plain motion) and
 closes itself again if it opened itself or a job ran. A new job (`jobStarted`) opens it straight to
 the job details once.
 
@@ -623,7 +623,7 @@ own private `FakePlatform`. Gradle runs test classes one after another (ports ar
 
 | Kind | Classes |
 |---|---|
-| Pure | RunModelTest, LaserCheckTest, AnchorsTest, ProbeTest, MapTest, JogEngineTest, JogPadHoldTest, OwnMotionTest, JobTest, JobTimeTest, TempTraceTest, SpindleTest, SoftLimitsTest, FilesParseTest, FmtTest, HotkeyJsonTest, BlowerToggleTest, MakeraFrameTest, MachineNameTest, SerialTest, UpdateTest, AndroidHapticsTest |
+| Pure | RunModelTest, LaserCheckTest, AnchorsTest, ProbeTest, MapTest, JogEngineTest, JogPadHoldTest, JobTest, JobTimeTest, TempTraceTest, SpindleTest, SoftLimitsTest, FilesParseTest, FmtTest, HotkeyJsonTest, BlowerToggleTest, MakeraFrameTest, MachineNameTest, SerialTest, UpdateTest, AndroidHapticsTest |
 | Sim | MakeraLinkSimTest, SoftLimitsSimTest, FilesSimTest, JobSimTest, JobProgressSimTest, TempSimTest, MeasureToolSimTest, MeshPromptSimTest, SuspendResumeSimTest, ProbeSimTest, AnchorsSimTest, MapSimTest |
 | Live (opt-in) | LiveFilesTest, LiveDownloadTest (`Z1_LIVE_HOST`…), UpdateTest live (`LIVE_GITHUB=1`) |
 
@@ -671,10 +671,10 @@ own private `FakePlatform`. Gradle runs test classes one after another (ports ar
 - Machine commands go through `link.dialect` (or `RunCommands` / `ProbeSequences`), absolute
   coordinates only; never leave `G91` or a modal state behind.
 - A line that isn't G/M/$ is acked on send: wait for its reply on `link.messages`.
-- Anything that moves the machine marks own motion (`ownMotion.sent`) so the drawer doesn't pop open.
-- Never rebuild "moving, not by us" in the UI from `link.status` + a separate own-motion flow: the two
-  update at different moments, and a frame that sees a jog's first Run before the flag caught up
-  flashes the drawer open (user videos 2026-12-04). Read `vm.foreignMotion`, judged per status in the VM.
+- Don't make the drawer open itself for Run/Home, and don't judge "the machine started / finished what
+  we sent" from the next status. With Wi-Fi latency one or two replies are already on their way when
+  a line goes out, and they show the machine from before it: the pendant's own quick jog taps looked
+  like someone else's motion (user videos 2026-12-04/08). See DEVELOPMENT.md "Controls drawer".
 - G-code numbers use `Fmt.scaledPlain`, display numbers `Fmt.fixed`.
 - Hotkey file changes keep old files loading (add a migration in `migrate`, keep `HotkeyJson`
   backwards compatible, cover it in `HotkeyJsonTest`).
