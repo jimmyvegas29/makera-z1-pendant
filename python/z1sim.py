@@ -22,7 +22,8 @@ machine off. Not a faithful Smoothieware: just enough G-code for jogging, zeroin
     the Carvera Air's X -302, Y -212, Z -121); $H ends at MPos -1 on X, Y and Z, like the real Z1, and
     like it answers "ok" only once homing is done (the slow switch touch and back-off take ~2 s more
     here; ~3.9 s in all from home on the Z1). A halt (0x18) during homing: "ALARM: Abort during
-    cycle", "ALARM: Homing fail", then the $H's "ok".
+    cycle", "ALARM: Homing fail", then the $H's "ok". A line sent while homing gets "ok" at once
+    (before the $H's) and never runs, like the Z1.
   * M211 answers like the firmware: "Soft endstops are Enabled", then ",X min = -207.000",
     ",X max = -1.000", ... each as its own message (one print each, as a real Carvera Air sends it);
     --m211-one-line sends it as one line. M211 S0/S1 turns them off/on. --no-m211 makes it a plain
@@ -965,6 +966,12 @@ class Client(threading.Thread):
                 elif ptype == P.CTRL_MULTI:
                     line = payload.decode("ascii", "replace")
                     log(f"{self.addr} LINE {line!r}")
+                    if self.m.state == "Home" and line.strip():
+                        # Like the Z1 (measured 2026-12-11): a line sent while homing is answered
+                        # "ok" at once, before the $H's own "ok", and then never runs.
+                        log(f"{self.addr} homing: '{line.strip()}' answered and dropped")
+                        self.tx(P.NORMAL_INFO, "ok\r\n")
+                        continue
                     self.lines.append(line)
                     self.ev.set()
                 else:
