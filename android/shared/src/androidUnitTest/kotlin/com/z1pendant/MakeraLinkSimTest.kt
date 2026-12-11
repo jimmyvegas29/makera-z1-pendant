@@ -185,7 +185,8 @@ class MakeraLinkSimTest {
 
     /**
      * Homing from far away takes more than 4 s, and the Z1 answers \$H only when it's done. The "ok"
-     * belongs to \$H (not reported early), and the line after it gets its own reply.
+     * belongs to \$H (not reported early), and the line after it gets its own reply. That line is held
+     * until homing has answered: sent during homing, the Z1 would answer it at once and never run it.
      */
     @Test fun slowHomingAnswerGoesToHoming() = runBlocking {
         val link = MakeraLink()
@@ -197,9 +198,10 @@ class MakeraLinkSimTest {
         var idleAt = 0L
         val homed = CompletableDeferred<Pair<Boolean, Long>>()
         val next = CompletableDeferred<Pair<Boolean, String>>()
+        var nextAt = 0L
         val t0 = System.currentTimeMillis()
         link.sendLine("\$H") { ok, _ -> homed.complete(ok to System.currentTimeMillis()) }
-        link.sendLine("G0 X-150") { ok, reply -> next.complete(ok to reply) }
+        link.sendLine("G0 X-150") { ok, reply -> nextAt = System.currentTimeMillis(); next.complete(ok to reply) }
         withTimeout(5000) { while (link.status.value?.state != "Home") delay(10) }
         withTimeout(15000) { while (link.status.value?.isIdle != true) delay(10) }
         idleAt = System.currentTimeMillis()
@@ -209,6 +211,8 @@ class MakeraLinkSimTest {
         assertTrue("\$H answered when homing ended, not before (${idleAt - at} ms early)", at > idleAt - 400)
         val (ok2, reply2) = withTimeout(3000) { next.await() }
         assertTrue("next line's own ok: $reply2", ok2)
+        assertTrue("the next line answered after \$H, not during homing", nextAt >= at)
+        // It ran: a line sent during homing gets its "ok" but the machine never moves for it.
         withTimeout(10000) { while (link.status.value?.let { it.isIdle && it.mpos[0] == -150.0 } != true) delay(20) }
         link.disconnect()
     }

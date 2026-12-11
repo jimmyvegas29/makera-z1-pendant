@@ -45,7 +45,8 @@ import kotlinx.coroutines.withTimeout
  *
  * Flow control: up to two lines are out at a time, and each waits for its "ok"/"error" reply, however
  * long that takes (`$H` answers once homing is done). Replies come back in order, so the first one
- * belongs to the oldest line out. A status query goes out every [pollMs]. No reply for [stallMs]: if a line may not have
+ * belongs to the oldest line out. The exception is homing: a line sent while `$H` runs is answered at
+ * once and then dropped by the Z1, so nothing else goes out until `$H` has its reply. A status query goes out every [pollMs]. No reply for [stallMs]: if a line may not have
  * reached the machine yet, the socket is reset at once so that line can't run late. Otherwise the link is stalled:
  * nothing more is sent, the socket stays open, and the link carries on if the machine answers again.
  * After [giveUpMs] without a reply the socket is dropped and the link reconnects by itself.
@@ -471,8 +472,11 @@ class MakeraLink(
                 // Lines cancelled by a reset whose reply never came: stop waiting for it.
                 while (inFlight.firstOrNull()?.let { it.ghostUntil in 1..now } == true) inFlight.removeFirst()
                 val ghosts = inFlight.any { it.ghostUntil != 0L }
+                // While $H runs, the Z1 answers any other line "ok" at once (before the $H's own) and
+                // never runs it (measured 2026-12-11): hold everything until homing has answered.
+                val homing = inFlight.any { isHoming(it.line) }
                 // Nothing new goes out while a reset's late replies may still come, or one would be taken as its.
-                if (!stalled && !ghosts && queue.isNotEmpty() && inFlight.size < window) {
+                if (!stalled && !ghosts && !homing && queue.isNotEmpty() && inFlight.size < window) {
                     val p = queue.removeFirst()
                     p.sentAt = now
                     // Shell commands (version, ls, …) reply with text and no "ok": don't wait for one,
@@ -611,5 +615,7 @@ class MakeraLink(
         const val TAG = "MakeraLink"
         private val GCODE = Regex("""^\s*(\$|[GMTFSXYZABN]\s*[-+.\d])""", RegexOption.IGNORE_CASE)
         fun expectsOk(line: String) = GCODE.containsMatchIn(line)
+        /** `$H`: the Z1 answers it when homing ends, and drops lines sent before then. */
+        fun isHoming(line: String) = line.trim().equals("\$H", ignoreCase = true)
     }
 }
