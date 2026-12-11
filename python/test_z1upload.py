@@ -36,6 +36,27 @@ def send_line(line):
     s.close()
 
 
+def send_line_wait(line, timeout=30.0):
+    """Send a line and wait for its "ok" (for $H: until homing is done; the Z1 drops lines sent before)."""
+    s = socket.create_connection(("127.0.0.1", PORT))
+    s.settimeout(0.5)
+    s.sendall(P.cmd(line))
+    dec, end = P.Decoder(), time.time() + timeout
+    try:
+        while time.time() < end:
+            try:
+                data = s.recv(4096)
+            except socket.timeout:
+                continue
+            if not data:
+                break
+            if any(t == P.NORMAL_INFO and p.strip().startswith(b"ok") for t, p in dec.feed(data)):
+                return True
+        return False
+    finally:
+        s.close()
+
+
 def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + (f"  [{extra}]" if extra else ""))
     if not cond:
@@ -133,8 +154,7 @@ def main():
         # A job is running: refused; and never overwrite the playing file even when allowed.
         job = local("job.cnc", b"".join(b"G1 X%d F600\n" % (i % 50) for i in range(400)))
         check("job uploaded", U.upload("127.0.0.1", job, port=PORT).ok)
-        send_line("$H")
-        time.sleep(1.5)
+        send_line_wait("$H")
         send_line("play /sd/gcodes/job.cnc")
         time.sleep(0.5)
         r = U.upload("127.0.0.1", local("other.cnc", small), port=PORT)
