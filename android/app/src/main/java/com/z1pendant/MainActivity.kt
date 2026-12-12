@@ -1,5 +1,7 @@
 package com.z1pendant
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -29,14 +31,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Phones stay portrait (set here, not in the manifest); tablets may rotate and get the side-by-side layout in
+     * landscape. (Android 16 already ignores the lock on large screens.) A foldable is both: its
+     * cover screen is a phone, unfolded it's a tablet, so this is checked again on every switch.
+     */
+    private fun fitOrientation(c: Configuration) {
+        val want = if (largeScreen(c)) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (requestedOrientation != want) requestedOrientation = want
+    }
+
+    /**
+     * At least 600 dp both ways: our window, or else the screen itself. A Galaxy Z Fold unfolded while
+     * the app was locked to portrait on its cover screen boxes the app into a narrow portrait window,
+     * and the window (configuration, window metrics) then reads like a phone. The display mode is the
+     * screen's real size in pixels, which the boxing doesn't change.
+     */
+    private fun largeScreen(c: Configuration): Boolean {
+        if (c.smallestScreenWidthDp >= 600) return true
+        val m = display?.mode ?: return false
+        return minOf(m.physicalWidth, m.physicalHeight) * 160f / c.densityDpi >= 600f
+    }
+
+    /** Turned, folded or unfolded: the activity stays (manifest configChanges); Compose follows the new size. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        fitOrientation(newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Phones stay portrait (manifest); tablets may rotate and get the side-by-side layout
-        // in landscape. (Android 16 already ignores the lock on large screens.)
-        if (resources.configuration.smallestScreenWidthDp >= 600)
-            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        fitOrientation(resources.configuration)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handleIntent(intent)      // not again on rotation
+        if (savedInstanceState == null) handleIntent(intent)      // not again when recreated (e.g. a language change)
         setContent {
             val keepOn by vm.keepScreenOn.collectAsState()
             LaunchedEffect(keepOn) {
