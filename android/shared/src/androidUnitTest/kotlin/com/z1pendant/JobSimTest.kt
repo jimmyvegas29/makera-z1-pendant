@@ -106,6 +106,28 @@ class JobSimTest {
         link.disconnect()
     }
 
+    /**
+     * The question "which file is playing?" goes unanswered (2026-12-12, a phone joining a running job
+     * as it connected): it's asked again, and the job still gets its file and tools. Asked only once,
+     * the job stayed nameless, without its tools and toolpath, to the end.
+     */
+    @Test fun jobFileAskedAgainWhenUnanswered() = runBlocking {
+        val vm = AppViewModel(FakePlatform())
+        val link = vm.link
+        vm.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        for (l in listOf("\$H", "G53 G0 X-100 Y-100 Z-60", "G10L20P0X0Y0Z0")) link.sendLine(l)
+        withTimeout(15_000) { while (link.status.value?.let { it.isIdle && it.mpos[0] == -100.0 } != true) delay(50) }
+        link.sendLine("simjobfile drop 1")
+        link.sendLine("play t.cnc")
+        withTimeout(10_000) { while (vm.job.value == null) delay(20) }
+        withTimeout(10_000) { while (vm.job.value?.file == null) delay(20) }
+        assertEquals("t.cnc", vm.job.value!!.file!!.name)
+        withTimeout(15_000) { while (vm.jobTools.value == null) delay(20) }
+        assertEquals(listOf(1, 2), vm.jobTools.value!!.changes.map { it.tool })
+        link.disconnect()
+    }
+
     /** The pendant leaves mid-job; the job ends while it's away; back on an idle machine → overrides reset. */
     @Test fun jobEndedWhileAway() = runBlocking {
         val vm = AppViewModel(FakePlatform())
