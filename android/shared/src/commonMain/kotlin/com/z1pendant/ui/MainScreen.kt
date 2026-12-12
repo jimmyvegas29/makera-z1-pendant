@@ -66,6 +66,11 @@ fun stepLabel(s: Double) = when {
 val LocalWide = androidx.compose.runtime.staticCompositionLocalOf { false }
 /** True on a landscape tablet (at least 840 dp wide and wider than tall): side-by-side layout. */
 val LocalLandscape = androidx.compose.runtime.staticCompositionLocalOf { false }
+/**
+ * Landscape, but under 720 dp tall (a Galaxy Z Fold's inner screen held sideways, ~660 dp after the
+ * status bar): the readout and stop buttons are drawn smaller so a row of hotkeys still shows.
+ */
+val LocalShortLandscape = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -160,6 +165,7 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
 
         // ---- the pieces (arranged below for portrait, or side by side on a landscape tablet) ----
         val landscape = LocalLandscape.current
+        val short = LocalShortLandscape.current
         // Dial and jog pad have their own step lists; indices are clamped for the frame where the
         // mode has switched but the step index hasn't caught up yet.
         val stepList = vm.steps
@@ -186,13 +192,10 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
                         .padding(horizontal = 10.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(a.toString(), fontSize = if (landscape) 36.sp else if (wide) 40.sp else 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(if (wide) 50.dp else 26.dp),
+                    Text(a.toString(), fontSize = if (short) 30.sp else if (landscape) 36.sp else if (wide) 40.sp else 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(if (wide) 50.dp else 26.dp),
                         color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text(fmtPos(st?.wpos?.getOrNull(i), connected), fontSize = if (landscape) 44.sp else if (wide) 52.sp else 26.sp, lineHeight = if (landscape) 46.sp else if (wide) 54.sp else 28.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-                        Text("M " + fmtPos(st?.mpos?.getOrNull(i), connected), fontSize = if (landscape) 16.sp else if (wide) 18.sp else 12.sp, lineHeight = if (landscape) 17.sp else if (wide) 20.sp else 13.sp, fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    ReadoutNumbers(fmtPos(st?.wpos?.getOrNull(i), connected), "M " + fmtPos(st?.mpos?.getOrNull(i), connected),
+                        big = if (short) 34f else if (landscape) 44f else if (wide) 52f else 26f, small = if (short) 14f else if (landscape) 16f else if (wide) 18f else 12f, Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     PendantOutlinedButton(onClick = { vm.selectAxis(a); vm.haptics.press(); moveFor = a }, enabled = connected,
                         contentPadding = PaddingValues(horizontal = if (wide) 16.dp else 10.dp, vertical = 0.dp), modifier = Modifier.height(if (wide) 46.dp else 34.dp)) { Text("move", fontSize = if (wide) 17.sp else 13.sp) }
@@ -284,7 +287,7 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
                         FeedOverride(st?.feedOverride, connected) { vm.setFeedOverride(it) }
                         SpindleOverride(vm.spindleSlide(st), onSetPct = vm::setSpindlePercent, onReset = vm::resetSpindleOverride)
                         if (connected && st?.isAlarm == true) AlarmStrip(vm, st)
-                        StopButtons(st?.state, connected, onHold = vm::hold, onResume = vm::resume, onReset = { vm.resetAsk.value = true }, height = 56.dp,
+                        StopButtons(st?.state, connected, onHold = vm::hold, onResume = vm::resume, onReset = { vm.resetAsk.value = true }, height = if (short) 46.dp else 56.dp,
                             jobActive = job != null)
                     }
                 }
@@ -455,6 +458,38 @@ private fun ControlsDrawer(
         }
     }
 }
+
+/**
+ * A readout row's work position (big) and machine position (small), right-aligned. The big number is
+ * as large as [big] sp but never wider than its space: it shrinks to fit "−000.000" (or the number,
+ * if longer) and never breaks onto a second line. Sizes set for the tablet broke the number in two on
+ * a Galaxy Z Fold's inner screen (932 dp wide, larger system font).
+ */
+@Composable
+private fun ReadoutNumbers(work: String, machine: String, big: Float, small: Float, modifier: Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterEnd) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val widest = if (work.length > READOUT_TEMPLATE.length) work else READOUT_TEMPLATE
+        // The style the Text draws with (the theme's, e.g. its letter spacing, plus ours), and a little to spare.
+        val style = androidx.compose.material3.LocalTextStyle.current.merge(
+            androidx.compose.ui.text.TextStyle(fontSize = big.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold))
+        val need = (measurer.measure(widest, style, maxLines = 1, softWrap = false).size.width * 1.04f).toInt()
+        val k = readoutScale(constraints.maxWidth, need)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(work, fontSize = (big * k).sp, lineHeight = ((big + 2) * k).sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, softWrap = false)
+            Text(machine, fontSize = (small * maxOf(k, 0.8f)).sp, lineHeight = ((small + 1.5f) * maxOf(k, 0.8f)).sp, fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** The widest number a readout row normally shows. */
+private const val READOUT_TEMPLATE = "-000.000"
+
+/** How much to shrink text [need] px wide into [room] px: 1 when it fits, and never below a third. */
+internal fun readoutScale(room: Int, need: Int): Float =
+    if (need <= 0 || room >= need || room == Int.MAX_VALUE) 1f else (room.toFloat() / need).coerceAtLeast(0.33f)
 
 /** How long to hold a readout zero button (Settings → hold to zero). */
 private const val HOLD_MS = 1500L
