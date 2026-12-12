@@ -135,6 +135,20 @@ class ProbeTest {
         assertNull("Z on touches the top itself", ProbeSetup(ProbeKind.OUTSIDE).startProblem(-5.0))
     }
 
+    /** 2026-12-11 on the Z1: a 2 mm side depth typed as 22 sent the probe 22 mm down beside the part. */
+    @Test fun deepSideDepthIsFlagged() {
+        assertFalse(ProbeSetup(ProbeKind.OUTSIDE, depth = 2.0).deepSides)
+        assertFalse("10 mm is still fine", ProbeSetup(ProbeKind.OUTSIDE, depth = 10.0).deepSides)
+        assertTrue(ProbeSetup(ProbeKind.OUTSIDE, depth = 22.0).deepSides)
+        assertTrue("corner with Z off goes below Z0", ProbeSetup(ProbeKind.OUTSIDE, axisZ = false, depth = 22.0).deepSides)
+        assertTrue(ProbeSetup(ProbeKind.BLOCK, depth = 22.0).deepSides)
+        assertTrue(ProbeSetup(ProbeKind.EDGE, depth = 22.0).deepSides)
+        // Kinds that never go down to the side depth.
+        assertFalse("a hole starts inside it", ProbeSetup(ProbeKind.HOLE, depth = 22.0).deepSides)
+        assertFalse("top only", ProbeSetup(ProbeKind.TOP, depth = 22.0).deepSides)
+        assertFalse("edge from here stays at its height", ProbeSetup(ProbeKind.EDGE, edgeFromHere = true, depth = 22.0).deepSides)
+    }
+
     @Test fun cornerXAndZWithoutY() {
         val w = World(0.0, 50.0, 0.0, 40.0, top = -60.0)
         val m = run(w, ProbeSetup(ProbeKind.OUTSIDE, Corner.BACK_RIGHT, axisY = false), Touch(45.0, 35.0, -55.0))

@@ -399,7 +399,10 @@ went quiet, the app drops the connection at once instead, so that command can't 
      picked (all three can do Top only).
 3. **Move the probe into place** with the dial or jog pad. The hint says where to park it.
 4. **Settings**: start offsets (how far it moves out from where it's parked), side depth (below Z0 with Z off) and tip
-   diameter, then **Set work zero** or **Measure only**. It asks once before it moves.
+   diameter, then **Set work zero** or **Measure only**. It asks once before it moves, and says how deep
+   it touches the sides. A tap on a number selects it, so what you type replaces it. A side depth over
+   10 mm is shown in amber and the start button reads **Start anyway**.
+
 5. **Probing**: the touches as they happen. **Stop** halts the machine at once (then Unlock).
    **Result**: the new zero, or what was measured. **Probe again** keeps the calibration; a run
    that never touched anything asks for a new calibration, since the probe may be dead.
