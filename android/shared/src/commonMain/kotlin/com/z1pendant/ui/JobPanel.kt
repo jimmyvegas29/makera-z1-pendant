@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.z1pendant.JobTools
 import com.z1pendant.JobView
 import com.z1pendant.link.MachineStatus
+import com.z1pendant.platform.is24HourClock
 import com.z1pendant.platform.wallClockHms
 import com.z1pendant.util.Fmt
 
@@ -47,14 +48,33 @@ fun fmtDuration(s: Long): String {
     }
 }
 
-/** The clock time [inS] seconds from now, "1:47 am" style, from the device's wall clock. */
-fun clockIn(inS: Long): Pair<String, String> {
+/**
+ * The clock time [inS] seconds from now, from the device's wall clock: "1:47" to "am" on a 12-hour
+ * clock, "01:47" to "" on a 24-hour one ([h24]: the phone's own setting).
+ */
+fun clockIn(inS: Long, h24: Boolean = false): Pair<String, String> {
     val p = wallClockHms().split(':').mapNotNull { it.toIntOrNull() }
     if (p.size < 3) return "—" to ""
-    val t = ((p[0] * 3600 + p[1] * 60 + p[2]) + inS) % 86_400
-    val h24 = (t / 3600).toInt(); val m = ((t % 3600) / 60).toInt()
-    val h12 = if (h24 % 12 == 0) 12 else h24 % 12
-    return "$h12:${m.toString().padStart(2, '0')}" to (if (h24 < 12) "am" else "pm")
+    return clockAt(p[0] * 3600L + p[1] * 60 + p[2], inS, h24)
+}
+
+/** [clockIn] from the time of day [nowS] (seconds since midnight). */
+fun clockAt(nowS: Long, inS: Long, h24: Boolean): Pair<String, String> {
+    val t = (nowS + inS) % 86_400
+    val h = (t / 3600).toInt(); val m = ((t % 3600) / 60).toInt().toString().padStart(2, '0')
+    if (h24) return "${h.toString().padStart(2, '0')}:$m" to ""
+    val h12 = if (h % 12 == 0) 12 else h % 12
+    return "$h12:$m" to (if (h < 12) "am" else "pm")
+}
+
+/**
+ * How the job is going against the estimate ([pace] = real ÷ estimated time, JobPace): "8% slow",
+ * "12% fast"; null within 5 % (or before there's enough to tell, when it's 1).
+ */
+fun paceText(pace: Double): String? {
+    val pct = kotlin.math.round(kotlin.math.abs(pace - 1) * 100).toInt()
+    if (pct < 5) return null
+    return "$pct% " + if (pace > 1) "slow" else "fast"
 }
 
 @Composable
@@ -80,7 +100,7 @@ fun JobLine(job: JobView, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun Cell(title: String, value: String, small: String? = null, valueColor: Color = Color.Unspecified, modifier: Modifier) {
+private fun Cell(title: String, value: String, small: String? = null, valueColor: Color = Color.Unspecified, note: String? = null, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
         .padding(horizontal = 9.dp, vertical = 6.dp)) {
         Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -89,6 +109,7 @@ private fun Cell(title: String, value: String, small: String? = null, valueColor
             if (small != null) Text(small, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, modifier = Modifier.padding(start = 3.dp, bottom = 1.dp))
         }
+        if (note != null) Text(note, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -132,11 +153,14 @@ fun JobDetails(job: JobView, st: MachineStatus?, tools: JobTools?, onMesh: () ->
             }
         }
         val left = job.leftS
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Cell("Elapsed", fmtDuration(p.elapsedS), modifier = Modifier.weight(1f))
-            Cell("Left (est.)", left?.let { fmtDuration(it) } ?: "—", modifier = Modifier.weight(1f))
-            val (clk, ampm) = if (left != null) clockIn(left) else ("—" to "")
-            Cell("Done at", clk, ampm.ifEmpty { null }, modifier = Modifier.weight(1f))
+        // Same height for all three, also when the time left has its pace line under it.
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Cell("Elapsed", fmtDuration(p.elapsedS), modifier = Modifier.weight(1f).fillMaxHeight())
+            // The estimate already counts the pace in; this says which way it's going.
+            Cell("Left (est.)", left?.let { fmtDuration(it) } ?: "—", note = left?.let { paceText(job.pace) }?.let { "running $it" },
+                modifier = Modifier.weight(1f).fillMaxHeight())
+            val (clk, ampm) = if (left != null) clockIn(left, is24HourClock()) else ("—" to "")
+            Cell("Done at", clk, ampm.ifEmpty { null }, modifier = Modifier.weight(1f).fillMaxHeight())
         }
         if (!toolChange) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Cell("Feed", st?.feedActual?.let { Fmt.thousands(it.toInt()) } ?: "—",
