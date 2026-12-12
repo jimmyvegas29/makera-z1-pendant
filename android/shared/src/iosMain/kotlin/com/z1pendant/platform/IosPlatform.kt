@@ -21,6 +21,7 @@ class IosPlatform : Platform {
     override val hotkeyFile: TextFile = DocumentsFile("hotkeys.json")
     override val haptics: Haptics = IosHaptics()
     override val updater: com.z1pendant.update.Updater = com.z1pendant.update.IosUpdater()
+    override val alerts: com.z1pendant.alert.Alerts = IosAlerts()
     // Receiving the UDP 3333 broadcasts needs no lock on iOS, only the Local Network permission
     // (NSLocalNetworkUsageDescription). No multicast entitlement needed: confirmed on an iPhone 16.
 }

@@ -18,6 +18,8 @@ interface Platform {
     fun holdDiscoveryLock(): () -> Unit = {}
     /** App updates: the GitHub check, and (Android) download and install. */
     val updater: com.z1pendant.update.Updater get() = com.z1pendant.update.Updater.None
+    /** Job alerts as system notifications (tool change, job over, alarm, temperature). */
+    val alerts: com.z1pendant.alert.Alerts get() = com.z1pendant.alert.Alerts.None
 }
 
 /** Key/value settings with SharedPreferences semantics (missing key = the default). */

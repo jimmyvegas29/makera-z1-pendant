@@ -362,7 +362,16 @@ drawer through `|P:`, so the rule only covered another app's jogs: it was droppe
   turns, halts like the Z1). The sim runs M3/M5 when it reads them, not in step with the moves.
   Tests: `TempTraceTest`, `TempSimTest`.
 
+## Job alerts
+- `alert/JobAlerts.kt` decides, once per status (after job and temperature tracking): a tool change by
+  its tool and line, an alarm and a temperature warning on their rising edge (our own Stop excepted),
+  the job's end once per job. Switched off it still follows, so turning it on mid-job replays nothing.
+- Android (`AndroidAlerts.kt`): a channel per kind, and `JobService` (foreground, type connectedDevice,
+  partial wake lock) with the ongoing "Job running · 42%" line while a job runs or the link dropped
+  during one. iOS (`IosAlerts.kt`): UNUserNotificationCenter, not built here. Test: `JobAlertsTest`.
+
 ## Zero / undo
+
 `zero` sends `G10 L20 P0 <axis>0`. Pressed again while the axis still reads 0.000 and hasn't moved, it
 sends `G10 L20 P0 <axis><previous value>` instead. The Zero hotkeys (X/Y/Z/A, XY, XYZ, selected) share it.
 
