@@ -41,6 +41,7 @@ fun SettingsScreen(vm: AppViewModel, onAnchors: () -> Unit = {}, onClose: () -> 
     val haptic by vm.hapticStrength.collectAsState()
     val volumeJog by vm.volumeJog.collectAsState()
     val keepOn by vm.keepScreenOn.collectAsState()
+    val alertsOn by vm.alertsOn.collectAsState()
     val tick by vm.tickMs.collectAsState()
     val deg by vm.degPerClick.collectAsState()
     val clamp by vm.softClamp.collectAsState()
@@ -150,6 +151,12 @@ fun SettingsScreen(vm: AppViewModel, onAnchors: () -> Unit = {}, onClose: () -> 
                     "${com.z1pendant.util.Fmt.trimmed4(levelBelow)} mm", steps = 18) { vm.run.setLevelBelow(kotlin.math.round(it * 2) / 2.0) }
                 Text("A leveling touch that finds nothing this far below the stock top stops the job, instead of carrying on down " +
                     "(past the stock's edge it would reach the vise or the bed).", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                Section("Alerts")
+                SwitchRow("Alerts", alertsOn) { vm.setAlertsOn(it) }
+                Text("During a job: a notification with sound for a tool change, the job's end, an alarm, " +
+                    "or a temperature close to its limit. For when you're away from the screen.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Section("Hotkeys")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -17,6 +17,7 @@ class AndroidPlatform(ctx: Context) : Platform {
     override val hotkeyFile: TextFile = FileText(File(app.filesDir, "hotkeys.json"))
     override val haptics: Haptics = AndroidHaptics(app)
     override val updater: com.z1pendant.update.Updater = com.z1pendant.update.AndroidUpdater(app)
+    override val alerts: com.z1pendant.alert.Alerts = AndroidAlerts(app)
 
     /** Some phones drop broadcast packets unless a multicast lock is held. */
     override fun holdDiscoveryLock(): () -> Unit {

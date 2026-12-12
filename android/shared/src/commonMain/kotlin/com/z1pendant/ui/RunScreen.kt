@@ -844,7 +844,7 @@ fun ToolChangePopup(vm: AppViewModel) {
     val key = "${st?.toolTarget}:${job?.progress?.line}"
     if (!waiting || hidden == key) return
     val target = st?.toolTarget
-    val name = when (target) { 0 -> "the laser probe"; com.z1pendant.probe.PROBE_TOOL -> "the 3D probe"; null -> "the next tool"; else -> "T$target" }
+    val name = com.z1pendant.alert.JobAlerts.toolName(target)
     androidx.compose.ui.window.Dialog(onDismissRequest = { hidden = key }) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF111A2B)).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {

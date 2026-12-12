@@ -189,6 +189,21 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
      */
     val jobStarted = MutableStateFlow(false)
 
+    /** Notifications for someone away from the screen (Settings › Alerts). Fed after trackJob and trackTemps. */
+    private val jobAlerts = com.z1pendant.alert.JobAlerts(platform.alerts)
+
+    /** Once per status (and on link changes): what JobAlerts needs to know. */
+    private fun feedAlerts(st: MachineStatus?) {
+        if (st != null && "|P:1234,50,1200" in st.raw) return
+        val up = link.conn.value != ConnState.Disconnected
+        jobAlerts.onStatus(st, job.value, jobTools.value, tempWarn.value, tempLimits.value,
+            alarmReason = if (st?.isAlarm == true) alarmWords(st) else null, ownStop = stopping, watching = up && (job.value != null || watchedBeforeDrop))
+    }
+
+    /** The halt in words (lastAlarm is declared further down: only read once there's a status). */
+    private fun alarmWords(st: MachineStatus?) =
+        com.z1pendant.ui.haltText(st?.halt ?: haltFromMessage.value) ?: lastAlarm.value
+
     // ---- temperatures ----
     private val tempTrace = com.z1pendant.temp.TempTrace()
     /** The spindle and box temperatures over the current (or last) job, for the job panel's graph. */
@@ -252,7 +267,8 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
             // Over only once |P: has been gone for 3 statuses in a row (not one dropped reply),
             // whether we saw it end or it ended while we were away.
             if ((job.value != null || watchedBeforeDrop) && st != null && ++noJobCount >= 3) {
-                job.value = null; watchedBeforeDrop = false; jobStarted.value = false; jobEnded(st)
+                val away = job.value == null
+                job.value = null; watchedBeforeDrop = false; jobStarted.value = false; jobEnded(st, away)
             }
             return
         }
@@ -287,7 +303,8 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
      * set during this job (or left over from before) doesn't carry into the next one. The firmware
      * keeps them until changed.
      */
-    private fun jobEnded(st: MachineStatus) {
+    private fun jobEnded(st: MachineStatus, whileAway: Boolean) {
+        jobAlerts.jobEnded(st, ownStop = stopping, whileAway = whileAway, alarmReason = alarmWords(st))
         val d = link.dialect
         val fro = st.feedOverride; val sro = st.spindleOverride
         if (fro != null && kotlin.math.abs(fro - 100) > 0.05) { log("▶ job ended: feed override back to 100 %"); d.feedOverride(100).forEach { link.sendLine(it) } }
@@ -369,6 +386,8 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
     val hapticStrength = MutableStateFlow(prefs.getFloat("haptic", 0.7f))
     val volumeJog = MutableStateFlow(prefs.getBoolean("volumeJog", true))
     val keepScreenOn = MutableStateFlow(prefs.getBoolean("keepScreenOn", true))
+    /** Notify (sound, vibration) for a tool change, the job's end, an alarm or a hot spindle / box during a job. */
+    val alertsOn = MutableStateFlow(prefs.getBoolean("alerts", true))
     val tickMs = MutableStateFlow(prefs.getLong("tickMs", 40))
     val degPerClick = MutableStateFlow(prefs.getFloat("degPerClick", 12f))
     val softClamp = MutableStateFlow(prefs.getBoolean("softClamp", true))
@@ -412,6 +431,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
 
     init {
         haptics.strength = hapticStrength.value
+        jobAlerts.enabled = alertsOn.value
         jog.axis = axis.value
         jog.step = steps[stepIndex.value]
         applyJogConfig()
@@ -453,6 +473,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
                 trackJob(st)
                 assistAfterJob(st)
                 trackTemps(st)
+                feedAlerts(st)
             }
         }
         viewModelScope.launch { runner.lastError.collect { it?.let { e -> snack.tryEmit(e); runner.lastError.value = null } } }
@@ -467,6 +488,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
                 if (c != ConnState.Connected) jog.cancelPending()
                 if (c != ConnState.Connected && c != ConnState.Stalled) softLimitsJob?.cancel()
                 if (c != ConnState.Connected && c != ConnState.Stalled) { forgetJob(); meshPrompt.value = null }
+                feedAlerts(link.status.value)
                 if (c == ConnState.Connected) {
                     if (!resumed) {
                         launch { checkMeshOnConnect(); readTempLimits() }
@@ -1022,6 +1044,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
     fun setHaptic(v: Float) { hapticStrength.value = v; haptics.strength = v; prefs.edit { putFloat("haptic", v) } }
     fun setVolumeJog(v: Boolean) { volumeJog.value = v; prefs.edit { putBoolean("volumeJog", v) } }
     fun setKeepScreenOn(v: Boolean) { keepScreenOn.value = v; prefs.edit { putBoolean("keepScreenOn", v) } }
+    fun setAlertsOn(v: Boolean) { alertsOn.value = v; jobAlerts.enabled = v; prefs.edit { putBoolean("alerts", v) }; feedAlerts(link.status.value) }
     fun setTickMs(v: Long) { tickMs.value = v; prefs.edit { putLong("tickMs", v) }; applyJogConfig() }
     fun setDegPerClick(v: Float) { degPerClick.value = v; prefs.edit { putFloat("degPerClick", v) } }
     fun setHideSerial(v: Boolean) { hideSerial.value = v; prefs.edit { putBoolean("hideSerial", v) } }
@@ -1103,7 +1126,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
 
     private fun isVolume(c: Int) = c == KeyCodes.VOLUME_UP || c == KeyCodes.VOLUME_DOWN
 
-    override fun onCleared() { jog.stop(); link.disconnect() }
+    override fun onCleared() { jog.stop(); link.disconnect(); jobAlerts.close() }
 
     companion object {
         /** A typed Move by needs a status at most this old (the machine is polled every 200 ms when idle). */

@@ -96,6 +96,11 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
 - **Leveling mesh**: a job's leveling mesh is cleared when the job ends or is cancelled (the Z1 otherwise
   keeps applying it to every move, jogs included). If the pendant connects and finds a mesh still loaded
   with no job running, it asks whether to **Clear** or **Keep** it.
+- **Alerts** (Settings, on by default): a notification with sound when a job waits for a tool change,
+  ends, stops in an alarm, or gets close to a temperature limit, so you can walk away from the machine.
+  While a job runs, an ongoing notification shows its progress, and on Android the app keeps its
+  connection with the screen off. Android 13 and newer ask for permission at the first job.
+
 - **Alarms**: if the machine goes into Alarm (e-stop, probe fail, soft limit…), a sheet says why and has
   **Clear alarm**. Tap the red Alarm status to open it again; the drawer shows the same strip. If a job
   was left open (after an e-stop), clearing the alarm ends it.
@@ -406,7 +411,8 @@ went quiet, the app drops the connection at once instead, so that command can't 
 
 **Settings**
 - Machine connection, hide the serial number, vibration strength, degrees per click, volume-key
-  jogging, soft-limit clamping, hold-to-zero, keep screen on, the leveling depth limit (how far below the stock top a
+  jogging, soft-limit clamping, hold-to-zero, keep screen on, job alerts, the leveling depth limit (how far below the stock top a
+
   leveling touch may go, 2 mm by default), and hotkey export/import/reset.
 - No vibration from the dial? The phone's **Use vibration & haptics** must be on (Settings → Sound &
   vibration → Vibration & haptics). **Touch feedback** can stay off on Android 13 and newer.

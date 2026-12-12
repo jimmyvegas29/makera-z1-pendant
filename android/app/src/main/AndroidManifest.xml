@@ -9,6 +9,13 @@
     <!-- In-app updates: the app installs a newer release APK it downloaded (Settings › App). Android
          still asks the user once to allow it, and confirms every install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Job alerts (Settings › Alerts): notifications, and a foreground service while a job runs so
+         the link keeps watching it in the background or with the screen off (JobService). Its type is
+         connectedDevice (the Z1 over Wi-Fi); Android 14+ wants CHANGE_WIFI_MULTICAST_STATE (above)
+         or similar for that type, and has no time limit on it (dataSync has 6 h). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <application
         android:label="Z1 Pendant"
@@ -45,5 +52,10 @@
                 <data android:mimeType="application/gcode" />
             </intent-filter>
         </activity>
+        <service
+            android:name="com.z1pendant.platform.JobService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="true" />
     </application>
 </manifest>
