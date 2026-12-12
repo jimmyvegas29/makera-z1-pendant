@@ -20,6 +20,13 @@ import kotlin.math.abs
 const val PROBE_TOOL = 9999
 
 /** Loading or calibrating the probe on the tool setter, followed from the lines the machine reports. */
+/**
+ * A good calibration kept for later: its probe check, the setter Z, when ([atMs]), and the length
+ * offset the machine applied after it ([tlo] from the status `|T:tool,offset|`; [tloKnown] false
+ * until a status reporting the probe has been seen).
+ */
+data class LastCalibration(val check: ProbeLength.Check, val setterZ: Double, val atMs: Long, val tlo: Double?, val tloKnown: Boolean)
+
 data class ToolAction(val load: Boolean, val stage: Stage, val error: String? = null) {
     enum class Stage { MOVING, WAITING, CALIBRATING, CHECKING, DONE }
 }
@@ -108,6 +115,12 @@ class ProbeController(
      * Where the tool setter is (machine X, Y), from the last calibration's setter touch: the bed map
      * draws it. Null until a calibration has been seen on this phone.
      */
+    /**
+     * The last good calibration, offered as "Use last calibration" when probing opens again (it
+     * calibrates afresh each time otherwise). Kept only while the probe stays in: a tool change, a
+     * dropped link, a new calibration, or a run that crashed or missed forgets it.
+     */
+    val lastCal = MutableStateFlow<LastCalibration?>(null)
     val setterXY = MutableStateFlow(prefs.getString("probe.setterXY", null)?.split(',')?.mapNotNull { it.toDoubleOrNull() }
         ?.takeIf { it.size == 2 }?.let { it[0] to it[1] })
 
@@ -135,7 +148,12 @@ class ProbeController(
                 val busy = toolAction.value?.let { it.stage != ToolAction.Stage.DONE && it.error == null } == true
                 // The probe came out: a tool change or Set tool to anything else. (During a tool
                 // change the number reads −1 for a moment; that's the change we're watching.)
-                if (tool != null && com.z1pendant.isProbeTool(tool)) probeSeenSinceCal = true
+                if (tool != null && com.z1pendant.isProbeTool(tool)) {
+                    probeSeenSinceCal = true
+                    // The length offset the machine applies for the calibrated probe: a later Use last
+                    // calibration needs it unchanged.
+                    lastCal.value?.let { if (!it.tloKnown && !busy) lastCal.value = it.copy(tlo = st.tlo, tloKnown = true) }
+                }
                 // A stale number just after the calibration isn't the probe coming out: give the
                 // machine 5 s to report the probe before believing it.
                 val settling = !probeSeenSinceCal && calDoneAt?.let { it.elapsedNow().inWholeMilliseconds < 5_000 } == true
@@ -244,12 +262,46 @@ class ProbeController(
 
     private fun probeOut() {
         confirmed.value = false; calibrated.value = false
-        lastSetterZ = null; lengthCheck.value = null
+        lastSetterZ = null; lengthCheck.value = null; lastCal.value = null
     }
 
-    /** A calibration started: the old one (and its probe check) no longer counts until this one finishes. */
-    private fun recalibrating() {
+    /**
+     * A calibration started (or the probe may be bad): the old one (and its probe check) no longer
+     * counts until this one finishes. [forget] false (probing opened): it can still be taken back
+     * with [useLastCalibration].
+     */
+    private fun recalibrating(forget: Boolean = true) {
         calibrated.value = false; lastSetterZ = null; lengthCheck.value = null
+        if (forget) lastCal.value = null
+    }
+
+    /**
+     * The last calibration [lastCal] may be used for [tool] now: same probe, and the machine still
+     * applies the same length offset (a reset that dropped it would put Z off). Null = it may not.
+     */
+    fun reusable(tool: ProbeTool, st: MachineStatus?): LastCalibration? {
+        val c = lastCal.value ?: return null
+        if (c.check.tool != tool || st?.tool?.let { com.z1pendant.isProbeTool(it) } != true || !c.tloKnown) return null
+        val same = if (c.tlo == null || st.tlo == null) c.tlo == st.tlo else abs(c.tlo - st.tlo) < 0.0005
+        return c.takeIf { same }
+    }
+
+    /** "Use last calibration": take the kept one back instead of calibrating again. */
+    fun useLastCalibration() {
+        val c = reusable(checkAs ?: setup.value.tool, link.status.value) ?: return
+        confirmed.value = true; calibrated.value = true
+        lastSetterZ = c.setterZ; lengthCheck.value = c.check
+        PLog.i("probe", "using the last calibration: setter Z ${f3(c.setterZ)} for ${c.check.tool.name}, TLO ${c.tlo}")
+    }
+
+    /** Keep this calibration for [useLastCalibration], once its probe check is good. */
+    private fun keepCalibration() {
+        val c = lengthCheck.value?.takeIf { it.ok } ?: return
+        val st = link.status.value
+        // The status right after "Done ATC" can still be the old one: take the offset only from a
+        // status that already reports the probe.
+        val probeNow = probeSeenSinceCal && st?.tool?.let { com.z1pendant.isProbeTool(it) } == true
+        lastCal.value = LastCalibration(c, c.z, nowMs(), st?.tlo.takeIf { probeNow }, probeNow)
     }
 
     /**
@@ -263,7 +315,7 @@ class ProbeController(
         // Corner / hole / block axes start all on each time (they used to be remembered, and an X left
         // off from some earlier run came back unnoticed: Jimmy, 2026-11-27).
         setup.value.let { if (!(it.axisX && it.axisY && it.axisZ)) update(it.copy(axisX = true, axisY = true, axisZ = true)) }
-        if (toolAction.value?.let { it.stage != ToolAction.Stage.DONE && it.error == null } != true) recalibrating()
+        if (toolAction.value?.let { it.stage != ToolAction.Stage.DONE && it.error == null } != true) recalibrating(forget = false)
     }
 
     /** Probing closed: the next open starts with nothing picked. */
@@ -292,6 +344,7 @@ class ProbeController(
         val c = lengthCheck.value ?: return
         saveLength(c.tool, c.z)
         lengthCheck.value = c.copy(result = ProbeLength.Result.LEARNED, expected = c.z, other = null)
+        keepCalibration()
     }
 
     /** "It's the other probe": pick the probe the reading matches. */
@@ -323,6 +376,7 @@ class ProbeController(
                 calDoneAt = kotlin.time.TimeSource.Monotonic.markNow()
                 probeSeenSinceCal = link.status.value?.tool?.let { com.z1pendant.isProbeTool(it) } == true
                 setterZ?.let(::checkLength); setterZ = null
+                keepCalibration()
                 toolAction.value = a.copy(stage = ToolAction.Stage.DONE)
             }
             a != null && a.error == null && a.stage != ToolAction.Stage.DONE && isStop(line) ->
@@ -354,7 +408,9 @@ class ProbeController(
                 run.value = RunState.Done(result)
             } catch (e: ProbeStop) {
                 // No touch: the probe may have died (or started off the part). Calibrating tests it.
-                if (e.message?.contains("didn't touch") == true) recalibrating()
+                // Touched something on the way: a crash can push the probe up in its holder, so its
+                // length is measured again too.
+                if (e.message?.let { "didn't touch" in it || "on the way" in it } == true) recalibrating()
                 run.value = RunState.Failed(e.message ?: "Probing stopped.", hintFor(e.message), changedSince(before))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 run.value = RunState.Failed("Stopped.", null, changedSince(before)); throw e

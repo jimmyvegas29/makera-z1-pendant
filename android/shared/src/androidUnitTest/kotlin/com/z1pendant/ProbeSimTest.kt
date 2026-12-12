@@ -112,12 +112,25 @@ class ProbeSimTest {
         p.lengthCheck.value!!.let { assertEquals(com.z1pendant.probe.ProbeLength.Result.LOOKS_LIKE, it.result); assertEquals(com.z1pendant.probe.ProbeTool.PROBE_3D, it.other) }
         p.switchToMatch()
         assertEquals(com.z1pendant.probe.ProbeLength.Result.MATCH, p.lengthCheck.value!!.result)
-        // Opening probing again needs a new calibration (the probe could have been swapped by hand);
-        // while it runs, it isn't calibrated (Next stays locked).
+        // Opening probing again needs a new calibration (the probe could have been swapped by hand),
+        // unless you choose Use last calibration: the probe stayed in and the machine still applies
+        // the length offset it had after that calibration.
+        val P3D = com.z1pendant.probe.ProbeTool.PROBE_3D
+        withTimeout(5_000) { while (p.lastCal.value?.tloKnown != true) delay(30) }
         p.closeWizard(); p.openWizard()
         assertFalse(p.calibrated.value); assertEquals(null, p.lengthCheck.value)
         assertTrue("the probe is still in", p.confirmed.value)
+        assertTrue("offered for the 3D probe", p.reusable(P3D, link.status.value) != null)
+        assertNull("not for another probe", p.reusable(com.z1pendant.probe.ProbeTool.ROD, link.status.value))
+        val stNow = link.status.value!!
+        assertNull("not once the machine's length offset changed", p.reusable(P3D, stNow.copy(tlo = (stNow.tlo ?: 0.0) + 1.0)))
+        p.useLastCalibration()
+        assertTrue(p.calibrated.value)
+        assertEquals(com.z1pendant.probe.ProbeLength.Result.LEARNED, p.lengthCheck.value!!.result)
+        // Or calibrate afresh: while it runs, it isn't calibrated (Next stays locked).
+        p.closeWizard(); p.openWizard()
         p.calibrate()
+        assertNull("a new calibration replaces the kept one", p.lastCal.value)
         assertFalse(p.calibrated.value)
         withTimeout(30_000) { while (!p.calibrated.value) delay(30) }
         assertEquals(com.z1pendant.probe.ProbeLength.Result.MATCH, p.lengthCheck.value!!.result)
@@ -231,7 +244,7 @@ class ProbeSimTest {
         val f = runAndWait(vm) as RunState.Failed
         assertTrue(f.reason, "didn't touch" in f.reason || "Alarm" in f.reason)
         // No touch: the probe may be dead, so it has to be calibrated (tested) again.
-        if ("didn't touch" in f.reason) assertFalse(p.calibrated.value)
+        if ("didn't touch" in f.reason) { assertFalse(p.calibrated.value); assertNull("nor offered again", p.lastCal.value) }
         link.sendLine("\$X"); link.sendLine("simprobe ok")
         p.reset()
 
@@ -239,6 +252,7 @@ class ProbeSimTest {
         link.sendLine("M493.2 T4")
         withTimeout(5_000) { while (p.confirmed.value) delay(30) }
         assertFalse(p.calibrated.value)
+        assertNull("the kept calibration goes with it", p.lastCal.value)
         link.disconnect()
     }
 }
