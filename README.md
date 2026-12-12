@@ -81,7 +81,8 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
   job details by themselves; swipe down for the slim line. The details: file, percent and line,
   elapsed, time left and finish time, feed and spindle actual vs set, the tool change it's waiting for,
   and the job's tools in order (with descriptions when the file's comments have them), now and next with
-  when the next one is due.
+  when the next one is due. A job with one tool shows it on one line; tablets list every change.
+
   - Time left comes from the file itself: the pendant adds up every move at its feed (and the rapids),
     then follows how fast the machine is really going and your feed override. Times read like
     **13m 22s**, or **1h 05m** past an hour.
