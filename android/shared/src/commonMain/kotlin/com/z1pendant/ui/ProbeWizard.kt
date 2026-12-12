@@ -80,6 +80,7 @@ import com.z1pendant.AppViewModel
 import com.z1pendant.link.ConnState
 import com.z1pendant.link.MachineStatus
 import com.z1pendant.platform.PlatformBackHandler
+import com.z1pendant.platform.nowMs
 import com.z1pendant.probe.Corner
 import com.z1pendant.probe.EdgeFit
 import com.z1pendant.probe.Pick
@@ -593,6 +594,7 @@ private fun StepCheck(vm: AppViewModel) {
     val calibrated by p.calibrated.collectAsState()
     val action by p.toolAction.collectAsState()
     val len by p.lengthCheck.collectAsState()
+    val last by p.lastCal.collectAsState()
     val setup by p.setup.collectAsState()
     val name = setup.tool.label
     val tool = st?.tool
@@ -657,6 +659,13 @@ private fun StepCheck(vm: AppViewModel) {
         else -> CheckRow(1, "Calibrated on the tool setter", "Every time you probe: it checks the probe triggers and which probe is in.") {
             SmallButton("Calibrate now", { CalibrateIcon(onPrimary) }, enabled = connected && idle) { p.calibrate() }
             Text("The machine moves over the tool setter and lowers the probe onto it.", fontSize = 11.5.sp, color = Muted)
+            // The probe stayed in since its last calibration (and the machine still has its length):
+            // skipping the new one is your call, never automatic.
+            last?.let { p.reusable(p.checkAs ?: setup.tool, st) }?.let { c ->
+                SmallButton("Use last calibration", null, outlined = true) { p.useLastCalibration() }
+                Text("${c.check.tool.label}, setter Z ${Fmt.fixed(c.setterZ, 3)}, ${agoText(nowMs() - c.atMs)}. " +
+                    "Only if the same probe has stayed in and nothing knocked it.", fontSize = 11.5.sp, color = Muted, lineHeight = 15.sp)
+            }
         }
     }
     // Row 3: it's the probe you picked, going by where it trips the setter.
@@ -664,6 +673,12 @@ private fun StepCheck(vm: AppViewModel) {
 }
 
 private fun lenName(t: ProbeTool) = t.noun
+
+/** "just now", "5 min ago", "2 h ago". */
+internal fun agoText(ms: Long): String {
+    val min = ms / 60_000
+    return when { min < 1 -> "just now"; min < 60 -> "$min min ago"; else -> "${min / 60} h ago" }
+}
 /** "3D Probe", "Probe Rod", "Laser Probe": for status lines like "3D Probe Confirmed". */
 private fun titleName(t: ProbeTool) = t.label.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 

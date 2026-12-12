@@ -152,6 +152,10 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
     set any of the axes as work zero, or leave it. Set work zero has an undo for X and Y.
   - Every time you open probing, the probe is calibrated on the tool setter first. It has to trigger
     there, so a dead probe or an unplugged cable is caught before it touches your part.
+  - After a **Stop** (and Unlock), **Use last calibration** skips the calibration, but only while the
+    same probe is still in and the machine's tool length for it hasn't changed. A run that crashed or
+    never touched anything forgets it.
+
   - Each probe trips the setter at its own height, learned the first time you use it. If the probe
     in the spindle isn't the one you picked, it says which one is in and asks you to swap.
 
