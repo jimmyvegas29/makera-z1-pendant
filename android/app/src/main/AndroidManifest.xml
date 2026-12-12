@@ -16,10 +16,16 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Z1Pendant"
         android:usesCleartextTraffic="true">
+        <!-- configChanges: a tablet turning, or a foldable switching between its cover and inner screen, keeps
+             the activity, so the screen you're on (probing, settings, the editor) and what's typed stay; the
+             layout follows the new size in Compose, and MainActivity.onConfigurationChanged the orientation
+             lock. Recreated, everything held in remember was lost and it went back to the main screen.
+             No screenOrientation here: MainActivity locks phones to portrait. Locked in the manifest, a Galaxy
+             Z Fold started on its unfolded screen held sideways put the app in a narrow portrait window. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
