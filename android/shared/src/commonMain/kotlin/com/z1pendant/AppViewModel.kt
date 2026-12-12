@@ -275,7 +275,8 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
             jobTools.value = toolCache[f.md5]
             if (jobTools.value == null) viewModelScope.launch {
                 val text = link.downloadFile(f.path) ?: return@launch
-                val t = JobFileParser.parse(text)
+                // Off the UI thread: the toolpath of a long file takes a moment.
+                val t = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { JobFileParser.parse(text) }
                 toolCache[f.md5] = t
                 if (toolsFor == f.md5) jobTools.value = t
             }

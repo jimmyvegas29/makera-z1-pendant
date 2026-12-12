@@ -34,6 +34,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.z1pendant.AppViewModel
@@ -87,7 +88,7 @@ fun TempBanner(vm: AppViewModel) {
 
 /** The job panel's Temperature card: both readings now, and the graph since the job started. */
 @Composable
-fun TempCard(vm: AppViewModel) {
+fun TempCard(vm: AppViewModel, graphHeight: Dp = 104.dp) {
     val view by vm.temps.collectAsState()
     val st by vm.link.status.collectAsState()
     val lim by vm.tempLimits.collectAsState()
@@ -98,7 +99,7 @@ fun TempCard(vm: AppViewModel) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
         .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 4.dp)) {
         TempHeader("Spindle", s, b, lim, TempTrace.ratePerMin(v))
-        TempGraph(v, lim, warn, Modifier.fillMaxWidth().height(104.dp).padding(top = 4.dp))
+        TempGraph(v, lim, warn, Modifier.fillMaxWidth().height(graphHeight).padding(top = 4.dp))
         TimeFooter("job start", "now")
     }
 }
@@ -168,11 +169,19 @@ fun TempGraph(v: TempView, lim: TempLimits, warn: TempWarn?, modifier: Modifier,
             return out + limit
         }
         val label = TextStyle(fontSize = 9.sp)
-        for (t in ticks(sLo, sHi, lim.spindle, 20)) {
+        // On a low graph only the numbers with room for themselves: the limit and the bottom first.
+        val gap = tm.measure("0", label).size.height * 0.9f
+        fun fitting(ts: List<Double>, y: (Double) -> Float): List<Double> {
+            val kept = mutableListOf<Double>()
+            for (t in listOf(ts.last(), ts.first()) + ts.subList(1, ts.size - 1))
+                if (kept.none { kotlin.math.abs(y(it) - y(t)) < gap }) kept += t
+            return kept
+        }
+        for (t in fitting(ticks(sLo, sHi, lim.spindle, 20), ::ys)) {
             val r = tm.measure(deg(t), label.copy(color = SpindleBlue))
             drawText(r, topLeft = Offset(left - r.size.width - 3.dp.toPx(), ys(t) - r.size.height / 2))
         }
-        for (t in ticks(bLo, bHi, lim.box, 15)) {
+        for (t in fitting(ticks(bLo, bHi, lim.box, 15), ::yb)) {
             val r = tm.measure(deg(t), label.copy(color = BoxViolet))
             drawText(r, topLeft = Offset(right + 3.dp.toPx(), yb(t) - r.size.height / 2))
         }

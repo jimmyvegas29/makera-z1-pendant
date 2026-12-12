@@ -6,7 +6,11 @@ data class ToolChange(val tool: Int, val line: Long)
 /** What the pendant knows about a job file's tools: the changes in order, descriptions, total lines. */
 data class JobTools(val changes: List<ToolChange>, val descriptions: Map<Int, String>, val lines: Int,
                     /** Estimated time per line (JobTime.kt), for the time left. */
-                    val time: JobTime? = null) {
+                    val time: JobTime? = null,
+                    /** The toolpath from above, for the live view (null: no X/Y moves). */
+                    val path: JobPath? = null,
+                    /** The file's own picture (Makera's thumbnail trailer), PNG bytes. */
+                    val thumbnail: ByteArray? = null) {
     fun describe(tool: Int): String? = descriptions[tool]
 
     /**
@@ -67,7 +71,8 @@ object JobFileParser {
             current = t
         }
         // A file ending in a newline has no line after it (the split's last, empty piece isn't one).
-        return JobTools(changes, desc, (if (text.endsWith('\n')) n - 1 else n).toInt(), runCatching { JobTimeEstimator.estimate(text) }.getOrNull())
+        return JobTools(changes, desc, (if (text.endsWith('\n')) n - 1 else n).toInt(), runCatching { JobTimeEstimator.estimate(text) }.getOrNull(),
+            runCatching { JobPath.parse(text) }.getOrNull(), runCatching { jobThumbnail(text) }.getOrNull())
     }
 
     /** "Spiral O Metal 3.175*12mm  Makera    D=3.175 SD=… - ZMIN=-5.45 - flat end mill" → "Spiral O Metal 3.175*12mm Makera · flat end mill". */

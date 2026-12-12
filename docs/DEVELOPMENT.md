@@ -342,7 +342,21 @@ drawer through `|P:`, so the rule only covered another app's jogs: it was droppe
 - The Wi-Fi board takes about 3 clients at once; more get `0x91` "maximum number of client connections".
 - Bare `S` lines don't change the spindle speed on the stock firmware; only `S… M3` does.
 
+## Toolpath (job details)
+- `JobPath.parse` (in `JobFileParser.parse`, off the UI thread): G0/G1 and G17 arcs (split into pieces
+  of at most 6°; arcs in other planes become chords) in work XY; G53/G28/G30/G10/G92/G38 lines are
+  skipped. Pieces shorter than size / 1500 are merged. Each segment keeps its file line, so
+  `doneCount(line)` (binary search) splits done from to do at the status's `|P:` line. A rotary
+  file (A moves) is drawn from above with a note.
+- `jobThumbnail`: Makera CAM's trailer `;(thumbnail_image_begin)` / `;<base64 PNG>` /
+  `;(thumbnail_image_end)` (800 × 600), checked for the PNG signature. Test files with both: the
+  facing generator at facing.nottseter.no.
+- `ui/JobPicture.kt` draws in chunks of 2,000 segments. `pictureLayout`: with 320 dp or more under the
+  tools, graph and toolpath; 230 dp, a lower graph; less, a Toolpath row that opens in the graph's place
+  (and hides the feed / spindle / state cells). Tests: `JobPathTest`, `PictureLayoutTest`.
+
 ## Temperatures
+
 - `|S:` fields 5 and 6 = spindle and electronics-box ("power cabinet") thermistors, °C (P1.31 / P1.30 on
   the motion board; `S:0.0,10000.0,100.0,0,36.3,25.0,…`). `MachineStatus.spindleTemp` / `boxTemp`.
 - Limits: `config-get sd temperature_control.spindle.max_temp` (Jimmy's SD config: 75) and
