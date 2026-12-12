@@ -288,9 +288,21 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
                             jobActive = job != null)
                     }
                 }
+                // While a job runs the right side shows it (its details, then the toolpath); the
+                // header goes back to the dial, and the slim job line above the dial back to the job.
+                var jobView by remember { mutableStateOf(true) }
+                val started by vm.jobStarted.collectAsState()
+                LaunchedEffect(started, job != null) { if (started && job != null) { jobView = true; vm.jobStarted.value = false } }
                 Column(Modifier.weight(0.52f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    stepSelector()
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { stage(minOf(maxWidth, maxHeight)) }
+                    val j = job
+                    if (j != null && jobView) Column(Modifier.weight(1f)) {
+                        JobDetails(j, st, jobTools, onMesh = { vm.run.meshShow.value = true },
+                            banner = { TempBanner(vm); MeasuredLine(vm, j) }, temps = { c -> TempCard(vm, graphHeight = if (c) 48.dp else 104.dp) }) { jobView = false; vm.haptics.press() }
+                    } else {
+                        if (j != null) JobLine(j) { jobView = true; vm.haptics.press() }
+                        stepSelector()
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { stage(minOf(maxWidth, maxHeight)) }
+                    }
                 }
             }
         } else {
@@ -385,7 +397,7 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
             onDetails = { d -> if (d != jobDetails) { jobDetails = d; if (d) vm.controlsOpen.value = true; vm.haptics.press() } },
             jobLine = { job?.let { j -> JobLine(j) { jobDetails = true; vm.haptics.press() } } },
             jobPanel = { job?.let { j -> JobDetails(j, st, jobTools, onMesh = { vm.run.meshShow.value = true },
-                banner = { TempBanner(vm); MeasuredLine(vm, j) }, temps = { TempCard(vm) }) { jobDetails = false; vm.haptics.press() } } },
+                banner = { TempBanner(vm); MeasuredLine(vm, j) }, temps = { c -> TempCard(vm, graphHeight = if (c) 48.dp else 104.dp) }) { jobDetails = false; vm.haptics.press() } } },
             alarm = { if (connected && st?.isAlarm == true) AlarmStrip(vm, st) },
             modifier = if (jobDetails) Modifier.weight(1f) else Modifier)
         }

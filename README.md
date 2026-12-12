@@ -90,6 +90,12 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
     started, each with the Z1's own limit (dashed / dotted) and the tool numbers along the bottom where
     each tool started, so you can see what each tool did to the heat. Within 5 °C of a limit, the line
     pulses, a banner says the Z1 will stop the job there, and the phone buzzes once.
+  - **Toolpath**: the job's moves seen from above, the part already cut bright and the rest dim, rapids
+    dashed, work zero as a cross and a dot where the tool is now, with the size in mm. Files with a
+    picture (Makera CAM's thumbnail) also get a **Picture** tab. A file with neither shows nothing extra.
+    On a phone it's a **Toolpath** row that opens in place of the temperature graph. A tablet held
+    sideways shows the job on the right while it runs (tap its header for the dial).
+
 - **Cancel job**: during a job the red button reads **Cancel job**. It sends the same halt as Makera
   Studio's Stop (it doesn't reset the machine), clears the alarm that follows, and takes you back to the
   main screen.

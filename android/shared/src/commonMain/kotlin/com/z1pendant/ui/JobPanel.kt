@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.z1pendant.JobTools
@@ -98,11 +100,11 @@ private fun Cell(title: String, value: String, small: String? = null, valueColor
  */
 @Composable
 fun JobDetails(job: JobView, st: MachineStatus?, tools: JobTools?, onMesh: () -> Unit = {},
-               banner: @Composable () -> Unit = {}, temps: @Composable () -> Unit = {}, onClose: () -> Unit) {
+               banner: @Composable () -> Unit = {}, temps: @Composable (compact: Boolean) -> Unit = {}, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val p = job.progress
     val toolChange = st?.state.equals("Tool", true)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Description, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
@@ -138,7 +140,10 @@ fun JobDetails(job: JobView, st: MachineStatus?, tools: JobTools?, onMesh: () ->
             val (clk, ampm) = if (left != null) clockIn(left) else ("—" to "")
             Cell("Done at", clk, ampm.ifEmpty { null }, modifier = Modifier.weight(1f))
         }
-        if (!toolChange) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // The toolpath opened as a section (a short screen): it takes this row's room too; feed and
+        // spindle show in the sliders below, the state in the header.
+        var pathOpen by remember { mutableStateOf(false) }
+        if (!toolChange && !pathOpen) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Cell("Feed", st?.feedActual?.let { Fmt.thousands(it.toInt()) } ?: "—",
                 st?.feedSet?.let { "/${Fmt.thousands(it.toInt())}" }, modifier = Modifier.weight(1f))
             Cell("Spindle", st?.spindleRpm?.let { Fmt.thousands(it.toInt()) } ?: "—",
@@ -147,7 +152,28 @@ fun JobDetails(job: JobView, st: MachineStatus?, tools: JobTools?, onMesh: () ->
             Cell("State", st?.state ?: "—", valueColor = Color(0xFF60A5FA), modifier = Modifier.weight(1f))
         }
         ToolList(tools, st, p.line, p.elapsedS, p.percent, job.pace)
-        temps()                                                    // spindle and box temperature graph
+        // The rest: the temperature graph, then the toolpath (or the file's picture). Short of room
+        // the graph gets lower; shorter still (a phone, a foldable's cover screen) the toolpath is a
+        // section that opens in the graph's place.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val layout = pictureLayout(tools?.path != null || tools?.thumbnail != null, maxHeight)
+            // On a screen with room for both (a foldable opened), the section closes.
+            LaunchedEffect(layout) { if (layout == PictureLayout.BOTH) pathOpen = false }
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (layout) {
+                    PictureLayout.NONE -> temps(false)
+                    PictureLayout.BOTH, PictureLayout.BOTH_COMPACT -> {
+                        temps(layout == PictureLayout.BOTH_COMPACT)
+                        JobPicture(tools, st, p.line, Modifier.weight(1f))
+                    }
+                    PictureLayout.SECTION -> {
+                        // The row first: below a graph taller than the room it would be cut off.
+                        SectionRow(if (tools?.path != null) "Toolpath" else "Picture", pathOpen) { pathOpen = !pathOpen }
+                        if (pathOpen) JobPicture(tools, st, p.line, Modifier.weight(1f)) else temps(true)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -233,5 +259,30 @@ private fun ToolLine(tag: String, tool: Int, desc: String?, whenText: String?) {
         Text(tag, fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.width(34.dp).padding(top = 2.dp))
         Text("T$tool", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = cs.primary, modifier = Modifier.width(30.dp))
         Text((desc ?: "—") + (whenText?.let { " · in $it" }?.replace("in now", "now") ?: ""), fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+/** How the temperature graph and the toolpath share the room under the tools. */
+enum class PictureLayout { NONE, BOTH, BOTH_COMPACT, SECTION }
+
+/**
+ * [hasPicture]: the file has a toolpath or a picture. Room for both: both; a little less: the graph
+ * drawn low; less again: the toolpath behind a row that opens it in the graph's place.
+ */
+fun pictureLayout(hasPicture: Boolean, room: Dp): PictureLayout = when {
+    !hasPicture -> PictureLayout.NONE
+    room >= 320.dp -> PictureLayout.BOTH
+    room >= 230.dp -> PictureLayout.BOTH_COMPACT
+    else -> PictureLayout.SECTION
+}
+
+/** A one-line row that opens or closes a section below it. */
+@Composable
+private fun SectionRow(title: String, open: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(cs.secondaryContainer).clickable(onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Close" else "Open", Modifier.size(18.dp), tint = cs.primary)
     }
 }
