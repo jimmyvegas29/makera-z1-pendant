@@ -11,6 +11,7 @@ import platform.Foundation.NSData
 import platform.Foundation.NSTimeZone
 import platform.Foundation.dataWithContentsOfURL
 import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.currentLocale
 import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
 import kotlinx.cinterop.addressOf
@@ -99,3 +100,8 @@ actual fun rememberHotkeyFileActions(vm: AppViewModel): HotkeyFileActions = reme
         override fun import() { vm.snack.tryEmit("Import is not available on iPhone yet") }
     }
 }
+
+// The user's time format for "hour" ("j"): an "a" in it means am/pm.
+@Composable
+actual fun is24HourClock(): Boolean =
+    NSDateFormatter.dateFormatFromTemplate("j", 0u, NSLocale.currentLocale)?.contains('a') == false

@@ -84,7 +84,11 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
   when the next one is due.
   - Time left comes from the file itself: the pendant adds up every move at its feed (and the rapids),
     then follows how fast the machine is really going and your feed override. Times read like
-    **13m 22s**, or **1h 05m** past an hour.
+    **13m 22s**, or **1h 05m** past an hour. Once the machine runs more than 5 % slower or faster
+    than the file's estimate, time left says so (**running 8% slow**). The finish time follows the
+    phone's 12 / 24-hour setting.
+
+
   - When the job ends, feed and spindle overrides go back to 100 % so they don't carry into the next job.
   - **Temperatures**: a graph of the spindle (blue) and the electronics box (violet) since the job
     started, each with the Z1's own limit (dashed / dotted) and the tool numbers along the bottom where
