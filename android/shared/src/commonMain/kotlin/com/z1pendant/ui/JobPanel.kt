@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,11 +70,13 @@ fun clockAt(nowS: Long, inS: Long, h24: Boolean): Pair<String, String> {
 
 /**
  * How the job is going against the estimate ([pace] = real ÷ estimated time, JobPace): "8% slow",
- * "12% fast"; null within 5 % (or before there's enough to tell, when it's 1).
+ * "12% fast"; null within 5 % (or before there's enough to tell, when it's 1). Once [showing], it stays
+ * down to 3 %: the pace dips at every change of direction, and a note that came and went at one limit
+ * made the job details jump.
  */
-fun paceText(pace: Double): String? {
+fun paceText(pace: Double, showing: Boolean = false): String? {
     val pct = kotlin.math.round(kotlin.math.abs(pace - 1) * 100).toInt()
-    if (pct < 5) return null
+    if (pct < if (showing) 3 else 5) return null
     return "$pct% " + if (pace > 1) "slow" else "fast"
 }
 
@@ -100,7 +103,9 @@ fun JobLine(job: JobView, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun Cell(title: String, value: String, small: String? = null, valueColor: Color = Color.Unspecified, note: String? = null, modifier: Modifier) {
+private fun Cell(title: String, value: String, small: String? = null, valueColor: Color = Color.Unspecified, note: String? = null,
+                 /** Keep the note's line when there's no note, so the cell doesn't change height. */
+                 noteRoom: Boolean = false, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
         .padding(horizontal = 9.dp, vertical = 6.dp)) {
         Text(title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -109,7 +114,7 @@ private fun Cell(title: String, value: String, small: String? = null, valueColor
             if (small != null) Text(small, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, modifier = Modifier.padding(start = 3.dp, bottom = 1.dp))
         }
-        if (note != null) Text(note, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        if (note != null || noteRoom) Text(note ?: "", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -153,12 +158,18 @@ fun JobDetails(job: JobView, st: MachineStatus?, tools: JobTools?, onMesh: () ->
             }
         }
         val left = job.leftS
+        // The pace note, and whether it has been shown this job: from then on its line keeps its room,
+        // so the cells (and the toolpath under them) don't jump each time it comes and goes.
+        var paceShown by remember(job.file) { mutableStateOf(false) }
+        var paceRoom by remember(job.file) { mutableStateOf(false) }
+        val pace = left?.let { paceText(job.pace, paceShown) }
+        SideEffect { paceShown = pace != null; if (pace != null) paceRoom = true }
         // Same height for all three, also when the time left has its pace line under it.
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Cell("Elapsed", fmtDuration(p.elapsedS), modifier = Modifier.weight(1f).fillMaxHeight())
             // The estimate already counts the pace in; this says which way it's going.
-            Cell("Left (est.)", left?.let { fmtDuration(it) } ?: "—", note = left?.let { paceText(job.pace) }?.let { "running $it" },
-                modifier = Modifier.weight(1f).fillMaxHeight())
+            Cell("Left (est.)", left?.let { fmtDuration(it) } ?: "—", note = pace?.let { "running $it" },
+                noteRoom = paceRoom, modifier = Modifier.weight(1f).fillMaxHeight())
             val (clk, ampm) = if (left != null) clockIn(left, is24HourClock()) else ("—" to "")
             Cell("Done at", clk, ampm.ifEmpty { null }, modifier = Modifier.weight(1f).fillMaxHeight())
         }

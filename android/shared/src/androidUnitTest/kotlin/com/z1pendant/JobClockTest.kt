@@ -27,5 +27,9 @@ class JobClockTest {
         assertNull("within 5 %", paceText(1.04))
         assertEquals("8% slow", paceText(1.08))
         assertEquals("12% fast", paceText(0.88))
+        // Once shown, it stays down to 3 %, so it doesn't flicker on and off at 5 %.
+        assertEquals("4% slow", paceText(1.04, showing = true))
+        assertEquals("3% fast", paceText(0.97, showing = true))
+        assertNull(paceText(1.02, showing = true))
     }
 }

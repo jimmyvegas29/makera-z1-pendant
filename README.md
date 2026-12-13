@@ -85,7 +85,8 @@ tap a jog pad, run your own hotkeys, and see live positions, all over Wi-Fi with
   - Time left comes from the file itself: the pendant adds up every move at its feed (and the rapids),
     then follows how fast the machine is really going and your feed override. Times read like
     **13m 22s**, or **1h 05m** past an hour. Once the machine runs more than 5 % slower or faster
-    than the file's estimate, time left says so (**running 8% slow**). The finish time follows the
+    than the file's estimate, time left says so (**running 8% slow**); a change of feed override
+    isn't counted as slow or fast. The finish time follows the
     phone's 12 / 24-hour setting.
 
 
