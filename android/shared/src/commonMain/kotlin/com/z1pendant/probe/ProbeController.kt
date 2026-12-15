@@ -150,7 +150,10 @@ class ProbeController(
         }
         scope.launch {
             link.conn.collect { c ->
-                if (c != ConnState.Connected) {
+                // Only a real loss counts. Stalled (no status for 1.5 s, the socket kept) misses
+                // nothing: what the machine says meanwhile, a tool change included, still arrives once
+                // it answers. Treated as a loss, a Wi-Fi blip wiped the calibration, or the one running.
+                if (c == ConnState.Lost || c == ConnState.Disconnected) {
                     probeOut()
                     toolAction.value?.let { if (it.stage != ToolAction.Stage.DONE) toolAction.value = null }
                 }

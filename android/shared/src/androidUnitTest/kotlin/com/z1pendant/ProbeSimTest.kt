@@ -122,6 +122,15 @@ class ProbeSimTest {
         withTimeout(30_000) { while (!p.calibrated.value) delay(30) }
         assertEquals(com.z1pendant.probe.ProbeLength.Result.MATCH, p.lengthCheck.value!!.result)
 
+        // A short stall (the machine silent for 3 s, the socket kept) isn't the probe coming out:
+        // the calibration and its probe check stay.
+        link.sendLine("simfreeze 3")
+        withTimeout(3_000) { while (link.conn.value != ConnState.Stalled) delay(20) }
+        withTimeout(5_000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        assertTrue("still calibrated after a stall", p.calibrated.value)
+        assertTrue(p.confirmed.value)
+        assertEquals(com.z1pendant.probe.ProbeLength.Result.MATCH, p.lengthCheck.value!!.result)
+
         // Set work zero, outside corner front-left: Makera's routine writes X0 Y0 Z0 at the corner.
         idleAt(link, -145.0, -145.0, -65.0)
         val before = offsets(link)
