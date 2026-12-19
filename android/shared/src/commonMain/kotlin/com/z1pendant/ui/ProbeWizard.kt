@@ -71,9 +71,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.z1pendant.AppViewModel
@@ -216,6 +220,14 @@ fun ProbeWizard(vm: AppViewModel, doneLabel: String = "Done", requireZero: Boole
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (mode == ProbeMode.MEASURE) "The machine starts moving right away. Your work zero won't change."
                         else "The machine starts moving right away, and this sets your work zero (${zeroAxesText(setup)}).")
+                    // How deep it goes beside the part, said in so many words (a typo once made 2 mm into 22).
+                    if (setup.usesDepth) Text("It touches the sides ${mmText(setup.depth)} mm " +
+                        (if (setup.depthFromZero) "below Z0." else "below the top."), fontSize = 14.sp)
+                    if (setup.deepSides) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Amber.copy(alpha = 0.14f)).padding(10.dp),
+                        verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.Warning, null, tint = Amber, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text(deepText(setup), fontSize = 13.5.sp, lineHeight = 18.sp, color = Amber)
+                    }
                     // Z off: the side depth counts from the work Z0, not from where the probe is parked.
                     if (setup.depthFromZero) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Amber.copy(alpha = 0.14f)).padding(10.dp),
                         verticalAlignment = Alignment.Top) {
@@ -226,13 +238,17 @@ fun ProbeWizard(vm: AppViewModel, doneLabel: String = "Done", requireZero: Boole
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { askRun = false; vm.haptics.press(); p.start() }) { Text("Start") } },
+            confirmButton = { TextButton(onClick = { askRun = false; vm.haptics.press(); p.start() }) { Text(if (setup.deepSides) "Start anyway" else "Start") } },
             dismissButton = { TextButton(onClick = { askRun = false }) { Text("Cancel") } })
     }
     if (info) InfoSheet(step, setup.tool) { info = false }
 }
 
 private fun zeroAxesText(s: ProbeSetup) = s.axesText()
+
+/** The side depth is unusually deep: say how deep, and that the ball goes down that far beside the part. */
+private fun deepText(s: ProbeSetup) =
+    "Side depth is ${mmText(s.depth)} mm: the ball goes that far down beside the part. Usually 2–5 mm. Check it's what you meant."
 
 /** Where the probe is parked, in machine coordinates (what the run starts from). */
 private fun startOf(st: MachineStatus) = Touch(st.mpos[0], st.mpos[1], st.mpos[2])
@@ -424,6 +440,7 @@ private fun StepSettings(vm: AppViewModel, s: ProbeSetup, onChange: (ProbeSetup)
     if (s.kind != ProbeKind.HOLE) {
         if (s.fromHere) OffField(FieldArt.DEPTH, s.tool, "Side depth", "Off: touches at the probe's current height")
         else NumField(FieldArt.DEPTH, s.tool, if (s.doZ) "Side depth" else "Side depth below Z0", s.depth, 3) { onChange(s.copy(depth = it)) }
+        if (s.deepSides) Text(deepText(s), fontSize = 12.5.sp, color = Amber, lineHeight = 16.sp)
     }
     NumField(FieldArt.TIP, s.tool, "Tip diameter", s.tip, 3) { onChange(s.copy(tip = it)) }
 }
@@ -452,7 +469,7 @@ private fun EdgePointsSettings(vm: AppViewModel, s: ProbeSetup, onChange: (Probe
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Total length", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    MmBox(s.edgeLength, 0, Modifier.width(96.dp)) { onChange(s.copy(edgeLength = it)) }
+                    MmBox(s.edgeLength, 0, 96.dp) { onChange(s.copy(edgeLength = it)) }
                 }
             }
         }
@@ -512,32 +529,49 @@ private fun NumField(art: FieldArt, tool: ProbeTool, label: String, value: Doubl
             FieldArtImage(art, Modifier.fillMaxSize(), tool, kind, side, fromHere)
         }
         Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        MmBox(value, decimals, Modifier.width(108.dp), onValue)
+        MmBox(value, decimals, 108.dp, onValue)
     }
 }
 
 /**
  * The number box: compact and rounded like the mock-up (Material's text field is tall and
  * square-cornered), the number right-aligned, "mm" small on its baseline, blue border while editing.
+ *
+ * [minWidth] is the narrowest it gets; it widens so the whole number shows at any font size (with a
+ * large system font "2.000" didn't fit, scrolled out of sight, and a digit typed at the hidden
+ * cursor made it 22.000). Tapping it selects the number, so what you type replaces it.
  */
 @Composable
-private fun MmBox(value: Double, decimals: Int, modifier: Modifier, onValue: (Double) -> Unit) {
+private fun MmBox(value: Double, decimals: Int, minWidth: androidx.compose.ui.unit.Dp, onValue: (Double) -> Unit) {
     fun show(v: Double) = if (decimals > 0) Fmt.fixed(v, decimals) else mmText(v)
-    var text by remember { mutableStateOf(show(value)) }
+    var field by remember { mutableStateOf(TextFieldValue(show(value))) }
+    val text = field.text
     var focused by remember { mutableStateOf(false) }
+    // Focus came with a tap, whose cursor placement arrives right after: keep the whole number selected through it.
+    var selectAll by remember { mutableStateOf(false) }
     val bad = text.toDoubleOrNull() == null
     val primary = MaterialTheme.colorScheme.primary
-    androidx.compose.foundation.text.BasicTextField(text, { t ->
-        text = t.replace(',', '.')
-        text.toDoubleOrNull()?.let(onValue)
+    val style = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 17.sp,
+        color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Room for the number (at least 6 characters, so it doesn't grow while you type a short one), "mm" and the padding.
+    val numW = measurer.measure(text.padStart(6, '0'), style, maxLines = 1).size.width
+    val mmW = measurer.measure("mm", androidx.compose.ui.text.TextStyle(fontSize = 12.sp), maxLines = 1).size.width
+    val width = maxOf(minWidth, with(density) { (numW + mmW).toDp() } + 28.dp)
+    androidx.compose.foundation.text.BasicTextField(field, { v ->
+        val t = v.text.replace(',', '.')
+        field = if (selectAll && t == text) v.copy(text = t, selection = TextRange(0, t.length)) else v.copy(text = t)
+        selectAll = false
+        if (t != text) t.toDoubleOrNull()?.let(onValue)
     }, singleLine = true,
-        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 17.sp,
-            color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.End),
+        textStyle = style,
         cursorBrush = androidx.compose.ui.graphics.SolidColor(primary),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = modifier.onFocusChanged {
+        modifier = Modifier.width(width).onFocusChanged {
+            if (it.isFocused && !focused) { selectAll = true; field = field.copy(selection = TextRange(0, field.text.length)) }
+            if (!it.isFocused) { selectAll = false; text.toDoubleOrNull()?.let { v -> field = TextFieldValue(show(v)) } }
             focused = it.isFocused
-            if (!it.isFocused) text.toDoubleOrNull()?.let { v -> text = show(v) }
         },
         decorationBox = { inner ->
             Row(Modifier.height(42.dp).clip(RoundedCornerShape(10.dp))

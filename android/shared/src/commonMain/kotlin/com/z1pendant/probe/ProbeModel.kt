@@ -164,6 +164,15 @@ data class ProbeSetup(
             "Z is off, so it takes your Z0 as the top. The ball is ${if (wposZ < 0) "below" else "at"} Z0 (Z ${Fmt.fixed(wposZ, 3)}): raise it above the top first."
         else null
 
+    /** It goes down to the side depth (not a hole, which starts inside; not an edge started beside the part). */
+    val usesDepth get() = doSides && kind != ProbeKind.HOLE && !fromHere
+
+    /**
+     * The side depth is deeper than a probing depth usually is ([DEEP_DEPTH]): most likely a typo
+     * (22 for 2), and the ball goes that far down beside the part. Asked again before it runs.
+     */
+    val deepSides get() = usesDepth && depth > DEEP_DEPTH
+
     /** The probed axes, as "X Y Z". */
     fun axesText() = listOfNotNull("X".takeIf { doX }, "Y".takeIf { doY }, "Z".takeIf { doZ }).joinToString(" ")
 
@@ -197,6 +206,8 @@ data class ProbeSetup(
     companion object {
         const val MIN_POINTS = 2
         const val MAX_POINTS = 8
+        /** Side depths over this get a warning (mm). */
+        const val DEEP_DEPTH = 10.0
     }
 
     /**
