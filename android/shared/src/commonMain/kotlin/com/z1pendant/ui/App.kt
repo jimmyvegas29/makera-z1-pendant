@@ -83,7 +83,8 @@ fun App(vm: AppViewModel) {
         vm.onMainScreen = !(editorOpen || settings || anchorsOpen || console || probing || mapOpen || files || runActive || runPick)
         // Windows 600 dp or wider (iPad, Android tablet) get the wide layout; see LocalWide.
         androidx.compose.runtime.CompositionLocalProvider(LocalWide provides (maxWidth >= 600.dp),
-            LocalLandscape provides (maxWidth >= 840.dp && maxWidth > maxHeight)) {
+            LocalLandscape provides (maxWidth >= 840.dp && maxWidth > maxHeight),
+            LocalShortLandscape provides (maxWidth >= 840.dp && maxWidth > maxHeight && maxHeight < 720.dp)) {
             when {
                 editorOpen -> HotkeyEditor(vm, editing) { editorOpen = false; editing = null; vm.capture.value = null }
                 // Before Settings: Anchors opens the wizard from over Settings.
