@@ -474,7 +474,7 @@ Unbound gamepad buttons are swallowed on the main screen. iOS has no key wiring.
 `vm.run` (`run/RunController.kt`), UI `ui/RunScreen.kt`, logic `run/RunModel.kt`.
 
 - **Entry:** the Run tile or a file's Run → `FilesScreen(pickForRun)` → `vm.run.open(path)`: downloads
-  the file, computes `Toolpath.extents` (G1/G2/G3 end points only), `cutsBeforeToolChange`, tools and
+  the file, computes `Toolpath.extents` (G1/G2/G3 end points, Z-only plunges included, so drilling files have a box), `cutsBeforeToolChange`, tools and
   time, the CAM offset, Anchor 1 and `zprobe.max_z` (default 100).
 - **Reset every run:** step, origin (Current), Z probe, scan at start, leveling, measure tool (on),
   laser state, scan state. **Remembered:** grid X/Y, clearance, inset, level-below, last custom anchor.
@@ -487,7 +487,7 @@ Unbound gamepad buttons are swallowed on the main screen. iOS has no key wiring.
   anti-static `.4`; state from `|S:` fields 3/6/7/9. They stay armed in the firmware until M332[.n] or
   power-off (any later M3 starts the vacuum / blower), so the app turns them off when a job ends (§ Job tracking).
 - **Step 3 Run:** time, tools, the precheck list in machine order, start blockers (`startBlock`:
-  measuring, not ready, file not loaded, no cutting moves, off the bed, laser needed but the file cuts
+  measuring, not ready, file not loaded, no cutting moves, off the bed, too narrow to level, laser needed but the file cuts
   before its first M6).
 - **Start:** `M370`, then each of `RunCommands.startLines` as `buffer <line>\n`, then
   `play <path, spaces as 0x01>`. Without leveling one `M495 X..Y..[C..D..][O..F..]P1`; with leveling

@@ -41,9 +41,51 @@ class RunModelTest {
 
     @Test fun extentsHandleIncrementalAndModalMoves() {
         val e = Toolpath.extents("G90\nG0 X10 Y10\nG1 Z-1\nG91\nX5\nY-3\nG90 G0 X0\n")!!
-        // Only moves with X/Y words count (the plunge at X10 Y10 doesn't), like Studio's numbers.
-        assertEquals(Extents(15.0, 7.0, 15.0, 10.0), e)
+        // The plunge at X10 Y10 counts: the tool cuts there.
+        assertEquals(Extents(10.0, 7.0, 15.0, 10.0), e)
         assertNull(Toolpath.extents("G0 X1 Y1\nG0 X5 Y5\n"))
+        assertNull("rapids in Z don't cut", Toolpath.extents("G0 X1 Y1\nZ5\nZ2\n"))
+        assertNull("machine-coordinate Z", Toolpath.extents("G0 X1 Y1\nG53 G1 Z-5 F100\n"))
+    }
+
+    /** User report 2026-12-16: G0 to each hole, then G1 in Z only. The app said "No cutting moves". */
+    @Test fun aDrillingFileHasACuttingArea() {
+        val drill = """
+            G90 G94
+            M6 T5
+            S10000 M3
+            G0 X4.05 Y8.1
+            Z15.
+            Z2.75
+            G1 Z-5.591 F300.
+            G0 Z5.
+            X25.15 Y21.1
+            Z2.75
+            G1 Z-5.591 F300.
+            G0 Z5.
+            Y4.05
+            Z2.75
+            G1 Z-5.591 F300.
+            G0 Z15.
+            X100 Y100
+            G28
+            M30
+        """.trimIndent()
+        val e = Toolpath.extents(drill)!!
+        assertEquals(Extents(4.05, 4.05, 25.15, 21.1), e)
+        assertFalse(RunSetup(leveling = true).tooNarrowToLevel(e))
+    }
+
+    /** One hole, or a straight row, has no width: the firmware refuses a leveling grid like that. */
+    @Test fun oneHoleOrARowIsTooNarrowToLevel() {
+        val one = Toolpath.extents("G0 X5 Y6\nG1 Z-3 F100\nG0 Z5\n")!!
+        assertEquals(Extents(5.0, 6.0, 5.0, 6.0), one)
+        val row = Toolpath.extents("G0 X5 Y6\nG1 Z-3 F100\nG0 Z5\nX45\nG1 Z-3\n")!!
+        assertEquals(Extents(5.0, 6.0, 45.0, 6.0), row)
+        assertTrue(RunSetup(leveling = true).tooNarrowToLevel(one))
+        assertTrue(RunSetup(leveling = true).tooNarrowToLevel(row))
+        assertFalse("only leveling needs the width", RunSetup(marginAtStart = true, probeZ = true).tooNarrowToLevel(one))
+        assertEquals("M495 X5.000Y6.000O0.000F0.000P1", RunCommands.m495(RunSetup(probeZ = true), one))
     }
 
     /** The real file Studio started: it sent `M495 X10.201Y7.188P1`. Skipped if the file isn't on this PC. */

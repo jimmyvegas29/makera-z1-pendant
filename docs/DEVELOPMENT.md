@@ -86,7 +86,10 @@ added once to existing hotkey sets) or a file's sheet.
 - How Studio starts a job, captured 2026-11-17 (`reference/captures/studio_job_start_20261117.md` in the parent
   project): `buffer M495 X<minX>Y<minY>[C<maxX>D<maxY>][O<dx>F<dy>][A<w>B<h>I<nx>J<ny>H<h>]P1`, then
   `play <path>`. X/Y are the toolpath's min corner in work coordinates (feed moves' end points,
-  `Toolpath.extents`, which matches Studio on can_lid_op1.cnc); P1 = go there at safe Z first. M495 never
+  `Toolpath.extents`, which matches Studio on can_lid_op1.cnc); P1 = go there at safe Z first. A plunge (G1 with
+  only Z) counts where it stands; until 0.1.16 it didn't, so a drilling file (G0 to each hole, G1 Z down) read as
+  "No cutting moves" and Start stayed off. One hole or a straight row gives a box with no width: fine for the
+  scan and Z probe, but the firmware refuses to level it, so Start says so (`tooNarrowToLevel`). M495 never
   sets an origin: Studio uses `G10L2P0X…Y…` (machine coordinates) separately. The pendant sends `M370`
   (clear the old leveling grid) before the buffer line.
 - Origin, applied on Next from step 1: Anchor 1 = `G10L2P0X<anchor1+offX>Y<anchor1+offY>` with Anchor 1 read

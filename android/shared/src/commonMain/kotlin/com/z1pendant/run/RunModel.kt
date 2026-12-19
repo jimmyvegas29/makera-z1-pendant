@@ -21,8 +21,10 @@ object Toolpath {
 
     /**
      * Min/max X/Y over the end points of G1/G2/G3 moves (absolute or incremental), ignoring
-     * comments and G53 (machine coordinate) lines. Matches Studio's numbers for can_lid_op1.cnc
-     * (X 10.201–99.799, Y 7.188–102.813). Null when nothing cuts.
+     * comments and G53 (machine coordinate) lines. A feed move in Z alone counts where it stands: a
+     * drilling file only has those (G0 to each hole, G1 Z down), and used to read as "no cutting
+     * moves" and couldn't be started (user report 2026-12-16). Matches Studio's numbers for
+     * can_lid_op1.cnc (X 10.201–99.799, Y 7.188–102.813). Null when nothing cuts.
      */
     fun extents(text: String): Extents? {
         var x: Double? = null; var y: Double? = null
@@ -34,7 +36,7 @@ object Toolpath {
             val l = stripComments(raw).uppercase()
             if (l.isBlank()) continue
             var nx: Double? = null; var ny: Double? = null
-            var g53 = false
+            var hasZ = false; var g53 = false
             for (m in word.findAll(l)) {
                 val v = m.groupValues[2].toDoubleOrNull() ?: continue
                 when (m.groupValues[1]) {
@@ -44,9 +46,10 @@ object Toolpath {
                     }
                     "X" -> nx = v
                     "Y" -> ny = v
+                    "Z" -> hasZ = true
                 }
             }
-            if (g53 || (nx == null && ny == null)) continue
+            if (g53 || (nx == null && ny == null && !hasZ)) continue
             if (nx != null) x = if (absolute || x == null) nx else x + nx
             if (ny != null) y = if (absolute || y == null) ny else y + ny
             val cx = x; val cy = y
@@ -149,6 +152,12 @@ data class RunSetup(
     /** Z probe point relative to the toolpath's min corner. */
     fun zPoint(e: Extents): Pair<Double, Double> = (zAtX ?: (e.width / 2)) to (zAtY ?: (e.height / 2))
 
+    /**
+     * The cutting area is too narrow to level: one hole, or holes in a straight row, has no width. The
+     * firmware refuses a grid with a 0 side ("Probe Size cannot be 0", CartGridStrategy.cpp).
+     */
+    fun tooNarrowToLevel(e: Extents) = leveling && minOf(e.width, e.height) < MIN_LEVEL_MM
+
     /** The leveling grid's box: the cutting area moved in by [levelInset] (kept at least 1 mm across). */
     fun levelArea(e: Extents): Extents {
         val i = levelInset.coerceIn(0.0, ((minOf(e.width, e.height) - 1.0) / 2).coerceAtLeast(0.0))
@@ -164,6 +173,9 @@ data class RunSetup(
      */
     val levelMaxZ get() = (clearance + levelBelow) / 2
 }
+
+/** Auto leveling needs a cutting area at least this wide both ways, mm. */
+const val MIN_LEVEL_MM = 1.0
 
 /** Default for how far below the stock top a leveling touch may go before it gives up (Settings). */
 const val LEVEL_BELOW_MM = 2.0

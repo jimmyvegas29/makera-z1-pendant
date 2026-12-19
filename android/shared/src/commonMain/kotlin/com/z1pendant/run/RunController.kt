@@ -372,6 +372,7 @@ class RunController(
         if (l !is Load.Ready) return if (l is Load.Failed) l.why else "Still reading the toolpath."
         if (l.extents == null) return "No cutting moves found in the file."
         if (offBed(st) == true) return "With this origin the cutting area runs past the bed."
+        if (setup.value.tooNarrowToLevel(l.extents)) return "The cutting area is too narrow for auto leveling. Turn it off in Checks."
         if (setup.value.needsLaser && l.cutsBeforeM6) return "The file cuts before its first tool change (M6): the laser probe would cut."
         return null
     }

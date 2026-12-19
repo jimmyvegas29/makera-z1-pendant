@@ -222,7 +222,10 @@ private fun BedMap(vm: AppViewModel, st: MachineStatus?) {
             }
             if (e != null && o != null) {
                 val (x0, y0) = o
-                val tl = p(x0 + e.minX, y0 + e.maxY); val br = p(x0 + e.maxX, y0 + e.minY)
+                // At least 6 px a side, so a single hole or a straight row of them still shows.
+                val a0 = p(x0 + e.minX, y0 + e.maxY); val b0 = p(x0 + e.maxX, y0 + e.minY)
+                val gx = maxOf(0f, 6f - (b0.x - a0.x)) / 2; val gy = maxOf(0f, 6f - (b0.y - a0.y)) / 2
+                val tl = a0 - Offset(gx, gy); val br = b0 + Offset(gx, gy)
                 val outside = x0 + e.minX < BED_X0 || x0 + e.maxX > BED_X1 || y0 + e.minY < BED_Y0 || y0 + e.maxY > BED_Y1
                 val col = if (outside) Bad else if (scan.phase == ScanPhase.DONE) Color(0xFFFB923C) else PathGreen
                 drawRect(col.copy(alpha = 0.12f), tl, Size(br.x - tl.x, br.y - tl.y))
