@@ -69,3 +69,6 @@ actual fun rememberHotkeyFileActions(vm: AppViewModel): HotkeyFileActions {
         }
     }
 }
+
+@Composable
+actual fun is24HourClock(): Boolean = android.text.format.DateFormat.is24HourFormat(LocalContext.current)

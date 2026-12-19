@@ -52,6 +52,10 @@ class JobTime internal constructor(
  * 1 until [MIN_EST_S] seconds of estimate are in the window, then kept within [MIN]..[MAX]: the
  * setter, a probe run or a margin scan inside the window slow it for a while, and a bad file or a
  * dropped status shouldn't throw the number around.
+ *
+ * A change of feed override starts it over, after [SETTLE_S] seconds: the moves already planned
+ * still run at the old speed for a moment, and a window half before, half after the change would
+ * say "slow" (or "fast") for a few minutes only because the speed was changed.
  */
 class JobPace {
     companion object {
@@ -59,14 +63,17 @@ class JobPace {
         const val MIN_EST_S = 30.0
         const val MIN = 0.6
         const val MAX = 1.8
+        const val SETTLE_S = 20.0
     }
     var value = 1.0
         private set
     private var lastLine = -1L
     private var est = 0.0
     private val samples = ArrayDeque<DoubleArray>()      // [elapsed s, estimate so far s]
+    private var override: Double? = null
+    private var settleUntil = -1.0
 
-    fun reset() { value = 1.0; lastLine = -1L; est = 0.0; samples.clear() }
+    fun reset() { value = 1.0; lastLine = -1L; est = 0.0; samples.clear(); override = null; settleUntil = -1.0 }
 
     fun update(line: Long, elapsedS: Long, t: JobTime, feedOverridePct: Double?) {
         if (line < lastLine) reset()                       // another job (or the same one again)
@@ -74,6 +81,10 @@ class JobPace {
         if (line == lastLine) return
         est += t.between(lastLine, line, feedOverridePct)
         lastLine = line
+        val o = feedOverridePct ?: 100.0
+        if (override != null && abs(o - override!!) > 0.5) { value = 1.0; settleUntil = elapsedS + SETTLE_S }
+        override = o
+        if (elapsedS < settleUntil) { samples.clear() }      // settling: the window starts after it
         samples.addLast(doubleArrayOf(elapsedS.toDouble(), est))
         while (samples.size > 2 && samples.last()[0] - samples.first()[0] > WINDOW_S) samples.removeFirst()
         val de = samples.last()[0] - samples.first()[0]

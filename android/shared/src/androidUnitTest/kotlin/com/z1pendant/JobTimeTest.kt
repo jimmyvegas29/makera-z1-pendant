@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.z1pendant.ui.paceText
 import kotlin.math.PI
 
 class JobTimeTest {
@@ -53,6 +54,27 @@ class JobTimeTest {
         for (line in 61L..120L) { elapsed += (t.at(line) - t.at(line - 1)) * 1.2 * 2; p.update(line, elapsed.toLong(), t, 50.0) }
         assertEquals(1.2, p.value, 0.03)
         p.reset(); assertEquals(1.0, p.value, 0.0)
+    }
+
+    @Test fun changingTheFeedOverrideDoesntReadAsSlow() {
+        val text = (1..200).joinToString("\n") { "G1 X${if (it % 2 == 0) 0 else 50} F600" }   // 5 s per line
+        val t = JobTimeEstimator.estimate("G21\n$text\n")
+        val p = JobPace()
+        var elapsed = 0.0
+        for (line in 1L..60L) { elapsed += t.at(line) - t.at(line - 1); p.update(line, elapsed.toLong(), t, 100.0) }
+        assertEquals(1.0, p.value, 0.01)
+        // Up to 200 %: the first three lines still run at the old speed (already planned), then twice as fast.
+        for (line in 61L..120L) {
+            elapsed += (t.at(line) - t.at(line - 1)) / if (line <= 63) 1.0 else 2.0
+            p.update(line, elapsed.toLong(), t, 200.0)
+            assertTrue("line $line: ${p.value}", paceText(p.value) == null)
+        }
+        // Down to 50 %, the same: never "fast".
+        for (line in 121L..180L) {
+            elapsed += (t.at(line) - t.at(line - 1)) * if (line <= 123) 1.0 else 2.0
+            p.update(line, elapsed.toLong(), t, 50.0)
+            assertTrue("line $line: ${p.value}", paceText(p.value) == null)
+        }
     }
 
     @Test fun approximateDurations() {

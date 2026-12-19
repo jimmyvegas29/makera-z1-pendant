@@ -92,3 +92,7 @@ interface HotkeyFileActions {
 
 @Composable
 expect fun rememberHotkeyFileActions(vm: AppViewModel): HotkeyFileActions
+
+/** The phone is set to a 24-hour clock (Android: Settings → Date and time; iOS: the region's format or the 24-Hour Time switch). */
+@Composable
+expect fun is24HourClock(): Boolean
