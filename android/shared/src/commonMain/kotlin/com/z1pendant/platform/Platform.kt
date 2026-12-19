@@ -92,3 +92,6 @@ interface HotkeyFileActions {
 
 @Composable
 expect fun rememberHotkeyFileActions(vm: AppViewModel): HotkeyFileActions
+
+/** A PNG or JPEG as a picture to draw (the job file's thumbnail); null if it doesn't decode. */
+expect fun decodeImage(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap?
