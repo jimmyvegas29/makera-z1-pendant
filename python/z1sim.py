@@ -91,6 +91,7 @@ class Machine(ProbeSim):
         self.tool_target = -1                     # |T: field 3: the tool a tool change asks for
         self.tool_wait = False                    # waiting for the user to swap the tool (state "Tool")
         self.sd = "sim_sd"                        # folder standing in for the SD card (/sd/gcodes/<name>)
+        self.drop_job_file = 0                    # "simjobfile drop <n>": leave the next n job file queries (0xB7) unanswered
         self.last_prb = None
         self.speed = 1.0                          # --speed: motion runs this many times faster
         self.tool_ok = 0.0                        # --tool-ok: a job's tool change continues by itself after this many s (0 = waits for M490.2)
@@ -911,8 +912,15 @@ class Client(threading.Thread):
                     self.m.xfer.frame(self.slot, ptype, payload)
                 elif ptype == 0xB7:
                     # which file is playing: "path|md5", or "|" (answered by the Wi-Fi board)
-                    j = self.m.job
-                    self.tx(0xB7, f"{j['path']}|{j['md5']}" if j else "|")
+                    if self.m.drop_job_file > 0:      # "simjobfile drop <n>": the next n go unanswered
+                        self.m.drop_job_file -= 1
+                        log(f"{self.addr} job file query dropped")
+                    else:
+                        j = self.m.job
+                        self.tx(0xB7, f"{j['path']}|{j['md5']}" if j else "|")
+                elif ptype == P.CTRL_MULTI and payload.startswith(b"simjobfile drop "):
+                    self.m.drop_job_file = int(payload.split()[2])
+                    self.tx(P.NORMAL_INFO, "ok\r\n")
                 elif ptype == P.CTRL_MULTI and payload.strip() == b"simdropall":
                     # test hook: close every OTHER client's socket (a Wi-Fi drop: the app reconnects)
                     FREEZE["drop"] = self; FREEZE["drop_at"] = time.time()
