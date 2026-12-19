@@ -225,8 +225,9 @@ resyncs on bad frames. Types handled: 0x81 status, 0x82 diagnose, 0x71 firmware,
 - Window = 2 lines in flight. `expectsOk(line)` = starts with `$` or a G/M/T/F/S/axis word with a
   number. **Other lines (`config-get`, `play`, `buffer`, `resume`, `time`, `ls`) are acked the
   moment they're sent**: callers wait for the real reply on `messages`.
-- **Ack timeout 4 s counts as success** (`onAck(true, "")`), logged. A missing `ok` never jams the
-  pendant.
+- **No ack timeout**: a line out waits for its own `ok`/`error` however long it takes (`$H` answers
+  once homing is done, ~4 s even from home), logged once after 4 s. Giving up on one would hand its
+  late `ok` to the next line. Nothing new goes out while a reset's late replies may still come.
 
 ### Polling, stall, reconnect
 - `?` every `pollMs` (200 ms; 50 ms while jogging), re-sent if unanswered after 600 ms.
@@ -250,7 +251,9 @@ unknown counts as off, so the first tap turns it on.
 
 ### Real-time
 `feedHold` = `!`; `resume` = the line `resume` when the state is `Pause` (an M600 pause; `~` doesn't
-end it), else `~`; `reset` = clear the queue (not in-flight) and send 0x18. Real-time bytes bypass
+end it), else `~`; `reset` = fail the queued and in-flight lines
+("reset") and send 0x18; the in-flight ones stay in line for up to 1 s to take their late replies
+(a `$H` cut short still sends its `ok`, 80 ms after on the Z1). Real-time bytes bypass
 the Stalled gate and are dropped silently with no socket.
 
 ### Status fields (`StatusParser`, `MachineStatus`)
