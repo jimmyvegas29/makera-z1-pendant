@@ -150,7 +150,11 @@ class ProbeController(
         }
         scope.launch {
             link.conn.collect { c ->
-                if (c != ConnState.Connected) {
+                // Stalled (no status for 1.5 s, the socket kept) misses nothing: what the machine says
+                // meanwhile, a tool change included, still arrives once it answers. Treated as a loss,
+                // a Wi-Fi blip wiped the calibration, or the one running. Every other state clears it
+                // (a reconnect can be to another Z1), a new one too unless it's added here.
+                if (c != ConnState.Connected && c != ConnState.Stalled) {
                     probeOut()
                     toolAction.value?.let { if (it.stage != ToolAction.Stage.DONE) toolAction.value = null }
                 }

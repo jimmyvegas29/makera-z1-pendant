@@ -541,6 +541,9 @@ wizard opens**; calibration is required again each time.
 - Load the probe = `M6 T9999` (all probe types in the wizard, laser included); calibrate = `M491`;
   progress followed from echoed lines (`G38.6 … P1` → calibrating, `[PRB:` → setter Z and XY,
   `M492.3` → checking, `Done ATC` → done). Probe length checked against the learned one (±0.5 mm).
+- The calibration survives a **Stalled** link (same socket, nothing missed); any other state but
+  Connected (Lost, Disconnected, Connecting: a reconnect can be to another Z1) clears it, and the
+  load / calibration in progress with it.
 - `start()`: needs Connected + Idle and no `startProblem`; captures offsets, disables jogging, runs,
   then (own sequences, Set mode) writes X/Y with `G10L20P0` from a fresh Idle status. Z0 is written
   mid-run at the top touch. A miss forces recalibration. Stop = halt (needs Unlock after).
