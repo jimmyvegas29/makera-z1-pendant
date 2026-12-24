@@ -2,6 +2,7 @@ package com.z1pendant.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.z1pendant.AppViewModel
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
@@ -99,3 +100,7 @@ actual fun rememberHotkeyFileActions(vm: AppViewModel): HotkeyFileActions = reme
         override fun import() { vm.snack.tryEmit("Import is not available on iPhone yet") }
     }
 }
+
+// Compose on iOS draws with Skia, which decodes PNG and JPEG itself.
+actual fun decodeImage(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? =
+    runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
