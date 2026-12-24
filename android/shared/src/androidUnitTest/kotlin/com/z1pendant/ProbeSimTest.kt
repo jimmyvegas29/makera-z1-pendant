@@ -130,6 +130,13 @@ class ProbeSimTest {
         assertTrue("still calibrated after a stall", p.calibrated.value)
         assertTrue(p.confirmed.value)
         assertEquals(com.z1pendant.probe.ProbeLength.Result.MATCH, p.lengthCheck.value!!.result)
+        // A reconnect clears it (it could be to another Z1); calibrate again for the runs below.
+        vm.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5_000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        assertFalse("not calibrated after a reconnect", p.calibrated.value)
+        assertFalse(p.confirmed.value)
+        p.calibrate()
+        withTimeout(30_000) { while (!p.calibrated.value) delay(30) }
 
         // Set work zero, outside corner front-left: Makera's routine writes X0 Y0 Z0 at the corner.
         idleAt(link, -145.0, -145.0, -65.0)
