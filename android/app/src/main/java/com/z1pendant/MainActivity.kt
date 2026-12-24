@@ -1,5 +1,8 @@
 package com.z1pendant
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -7,19 +10,24 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.z1pendant.platform.AndroidPlatform
 import com.z1pendant.ui.App
 import com.z1pendant.ui.PendantTheme
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * The Android shell: everything else (UI, view model, link, jog engine, hotkeys) is in :shared.
- * Here: window flags, the Wi-Fi low-latency lock, hardware keys and the adb test hooks.
+ * Here: window flags, the Wi-Fi low-latency lock, hardware keys, the notification permission (job
+ * alerts) and the adb test hooks.
  */
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels {
@@ -43,8 +51,29 @@ class MainActivity : ComponentActivity() {
                 if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
+            // Job alerts need the notification permission (Android 13+): asked when a job starts with
+            // Alerts on, or when Alerts is turned on, not at first launch when it means nothing yet.
+            LaunchedEffect(Unit) {
+                var wasOn = vm.alertsOn.value
+                combine(vm.alertsOn, vm.job) { on, j -> on to (j != null) }.distinctUntilChanged().collect { (on, running) ->
+                    if (on && (running || !wasOn)) askForNotifications()
+                    wasOn = on
+                }
+            }
             PendantTheme { App(vm) }
         }
+    }
+
+    private val notificationAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var notificationsAsked = false
+
+    /** Once per launch at most; after two refusals Android stops showing the dialog anyway. */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notificationsAsked) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        notificationsAsked = true
+        notificationAsk.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
