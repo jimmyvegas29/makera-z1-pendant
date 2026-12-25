@@ -39,7 +39,7 @@ class FilesController(
     val upload = MutableStateFlow<Upload?>(null)
     /** An upload waiting for "replace / keep both / cancel" because the name is taken. */
     val conflict = MutableStateFlow<Pending?>(null)
-    /** A slow operation in progress ("Deleting 3 files…"), shown instead of the list's footer. */
+    /** A slow operation in progress ("Deleting 3 files…"), shown instead of the list's footer. Cleared after its note. */
     val working = MutableStateFlow<String?>(null)
     /** Names uploaded since the folder was opened (tagged "just uploaded"). */
     val justUploaded = MutableStateFlow<Set<String>>(emptySet())
@@ -148,12 +148,12 @@ class FilesController(
             val failed = ArrayList<String>()
             // A path too long for `rm` is refused by the link (renaming it first would be longer still).
             for (n in names) link.delete(RemoteFiles.child(dir, n))?.let { failed += "$n: $it" }
-            working.value = null
             selected.value = emptySet()
             notify(when {
                 failed.isEmpty() -> if (names.size == 1) "Deleted ${names.first()}" else "Deleted ${names.size} items"
                 else -> "Couldn't delete ${failed.joinToString("; ")}"
             })
+            working.value = null
             refresh()
         }
     }
@@ -172,8 +172,8 @@ class FilesController(
             working.value = "Renaming…"
             val err = moveSafely(RemoteFiles.child(dir, entry.name), RemoteFiles.child(dir, clean),
                 entries.value.orEmpty().map { it.name.lowercase() }.toSet())
-            working.value = null
             notify(err?.let { "Couldn't rename: $it" } ?: "Renamed to $clean")
+            working.value = null
             refresh()
         }
     }
@@ -238,8 +238,7 @@ class FilesController(
             working.value = if (names.size == 1) "Moving ${names.first()} to $where…" else "Moving ${names.size} items to $where…"
             val there = link.listDir(toDir)
             if (there == null) {
-                working.value = null
-                notify("Couldn't read $where."); refresh(); return@launch
+                notify("Couldn't read $where."); working.value = null; refresh(); return@launch
             }
             val taken = there.map { it.name.lowercase() }.toSet()
             val clash = names.filter { it.lowercase() in taken }
@@ -251,13 +250,13 @@ class FilesController(
                 val err = moveSafely(RemoteFiles.child(dir, n), RemoteFiles.child(toDir, n), both)
                 if (err == null) moved++ else failed += "$n: $err"
             }
-            working.value = null
             selected.value = emptySet()
             notify(buildList {
                 if (moved > 0) add(if (moved == 1 && names.size == 1) "Moved ${names.first()} to $where" else "Moved $moved to $where")
                 if (clash.isNotEmpty()) add("${clash.joinToString()} ${if (clash.size == 1) "is" else "are"} already in $where")
                 if (failed.isNotEmpty()) add("Couldn't move ${failed.joinToString("; ")}")
             }.joinToString(". "))
+            working.value = null
             refresh()
         }
     }
@@ -271,8 +270,8 @@ class FilesController(
         scope.launch {
             working.value = "Creating $clean…"
             val err = link.makeDir(RemoteFiles.child(dir, clean))
-            working.value = null
             notify(err?.let { "Couldn't create the folder: $it" } ?: "Created $clean")
+            working.value = null
             refresh()
         }
     }
