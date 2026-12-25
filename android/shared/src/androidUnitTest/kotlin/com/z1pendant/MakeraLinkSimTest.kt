@@ -4,6 +4,7 @@ import android.os.SystemClock
 import com.z1pendant.jog.JogEngine
 import com.z1pendant.link.ConnState
 import com.z1pendant.link.MachineTarget
+import com.z1pendant.link.makera.MakeraFrame
 import com.z1pendant.link.makera.MakeraLink
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -181,6 +182,143 @@ class MakeraLinkSimTest {
         val seen = states.toList()
         assertTrue("stalled before giving up: $seen", seen.indexOf(ConnState.Stalled) in 0 until seen.indexOf(ConnState.Lost))
         link.disconnect(); scope.cancel()
+    }
+
+    /**
+     * Homing from far away takes more than 4 s, and the Z1 answers \$H only when it's done. The "ok"
+     * belongs to \$H (not reported early), and the line after it gets its own reply. That line is held
+     * until homing has answered: sent during homing, the Z1 would answer it at once and never run it.
+     */
+    @Test fun slowHomingAnswerGoesToHoming() = runBlocking {
+        val link = MakeraLink(ackTimeoutMs = 3000)      // shorter than homing, which isn't counted
+        link.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        link.sendLine("G0 X-200")
+        withTimeout(10000) { while (link.status.value?.let { it.isIdle && it.mpos[0] == -200.0 } != true) delay(20) }
+
+        var idleAt = 0L
+        val homed = CompletableDeferred<Pair<Boolean, Long>>()
+        val next = CompletableDeferred<Pair<Boolean, String>>()
+        var nextAt = 0L
+        val t0 = System.currentTimeMillis()
+        link.sendLine("\$H") { ok, _ -> homed.complete(ok to System.currentTimeMillis()) }
+        link.sendLine("G0 X-150") { ok, reply -> nextAt = System.currentTimeMillis(); next.complete(ok to reply) }
+        withTimeout(5000) { while (link.status.value?.state != "Home") delay(10) }
+        withTimeout(15000) { while (link.status.value?.isIdle != true) delay(10) }
+        idleAt = System.currentTimeMillis()
+        val (ok, at) = withTimeout(3000) { homed.await() }
+        assertTrue("homing took over 4 s (${idleAt - t0} ms)", idleAt - t0 > 4500)
+        assertTrue("\$H ok", ok)
+        assertTrue("\$H answered when homing ended, not before (${idleAt - at} ms early)", at > idleAt - 400)
+        val (ok2, reply2) = withTimeout(3000) { next.await() }
+        assertTrue("next line's own ok: $reply2", ok2)
+        assertTrue("the next line answered after \$H, not during homing", nextAt >= at)
+        // It ran: a line sent during homing gets its "ok" but the machine never moves for it.
+        withTimeout(10000) { while (link.status.value?.let { it.isIdle && it.mpos[0] == -150.0 } != true) delay(20) }
+        link.disconnect()
+    }
+
+    /**
+     * Reset during homing: \$H fails ("reset") right away, but the Z1 still sends its "ok" after the
+     * alarm. That late "ok" must not be taken as the next line's reply: in Alarm, the next line gets
+     * "error:Alarm lock".
+     */
+    @Test fun resetSwallowsTheLateReplyOfALineCut() = runBlocking {
+        val link = MakeraLink()
+        link.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        val homed = CompletableDeferred<Pair<Boolean, String>>()
+        link.sendLine("\$H") { ok, reply -> homed.complete(ok to reply) }
+        withTimeout(5000) { while (link.status.value?.state != "Home") delay(10) }
+        link.reset()
+        assertEquals(false to "reset", withTimeout(1000) { homed.await() })
+
+        val next = CompletableDeferred<Pair<Boolean, String>>()
+        link.sendLine("G0 X-50") { ok, reply -> next.complete(ok to reply) }
+        val (ok, reply) = withTimeout(5000) { next.await() }
+        assertTrue("the next line got its own reply, not \$H's late ok: $ok $reply", !ok && reply.contains("Alarm lock"))
+        withTimeout(2000) { while (link.status.value?.isAlarm != true) delay(10) }
+
+        val unlock = CompletableDeferred<Boolean>()
+        link.sendLine("\$X") { ok3, _ -> unlock.complete(ok3) }
+        assertTrue("\$X ok", withTimeout(3000) { unlock.await() })
+        withTimeout(3000) { while (link.pendingLines > 0) delay(10) }
+        link.disconnect()
+    }
+
+    /** The simulator is as silent as the firmware: no reply at all to \$X when not halted. */
+    @Test fun simDoesNotAnswerUnlockWhenIdle() {
+        Socket("127.0.0.1", port).use { s ->
+            s.soTimeout = 700
+            s.getOutputStream().apply { write(MakeraFrame.line("\$X")); flush() }
+            val got = StringBuilder(); val buf = ByteArray(256)          // (the version greeting comes unasked)
+            try { while (true) { val n = s.getInputStream().read(buf); if (n < 0) break; got.append(String(buf, 0, n, Charsets.ISO_8859_1)) } }
+            catch (_: java.net.SocketTimeoutException) {}
+            assertTrue("no reply to \$X on an idle machine: $got", "ok" !in got)
+        }
+    }
+
+    /** Unlock tapped on an idle machine (or twice in Alarm) leaves no line waiting for a reply that never comes. */
+    @Test fun unlockOnlyGoesOutInAlarm() = runBlocking {
+        val link = MakeraLink()
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        scope.launch { link.sent.collect { sent += it } }
+        link.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
+
+        suspend fun send(line: String): Boolean {
+            val done = CompletableDeferred<Boolean>()
+            link.sendLine(line) { ok, _ -> done.complete(ok) }
+            return withTimeout(1500) { done.await() }
+        }
+        repeat(3) { assertTrue("a no-op that succeeds", send("\$X")) }
+        assertTrue("the next line isn't held up", send("G0 X-5"))
+        assertEquals("not sent when idle", 0, sent.count { it == "\$X" })
+
+        withTimeout(5000) { while (link.status.value?.isIdle != true) delay(20) }
+        link.reset()
+        assertTrue("sent right after a reset, before a status says Alarm", send("\$X"))
+        assertTrue("a second tap", send("\$X"))
+        assertTrue(send("G0 X-6"))
+        assertEquals("sent once", 1, sent.count { it == "\$X" })
+        withTimeout(5000) { while (link.status.value?.let { it.isIdle && it.mpos[0] == -6.0 } != true) delay(20) }
+        link.disconnect(); scope.cancel()
+    }
+
+    /** Lines the firmware never answers (\$I) fill both places; after the timeout the next line goes out. */
+    @Test fun missingRepliesDontJamTheQueue() = runBlocking {
+        val link = MakeraLink(ackTimeoutMs = 1000)
+        link.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        val t0 = System.currentTimeMillis()
+        val moved = CompletableDeferred<Pair<Boolean, String>>()
+        link.sendLine("\$I"); link.sendLine("\$I")
+        link.sendLine("G0 X-5") { ok, reply -> moved.complete(ok to reply) }
+        val (ok, reply) = withTimeout(4000) { moved.await() }
+        val took = System.currentTimeMillis() - t0
+        assertTrue("waited for the timeout first ($took ms)", took >= 1000)
+        assertTrue("answered by the machine, not timed out: '$reply'", ok && reply.startsWith("ok"))
+        assertEquals(0, link.pendingLines)
+        link.disconnect()
+    }
+
+    /** A line cut by a reset is reported once, also when the link goes before its late reply came. */
+    @Test fun resetThenDisconnectReportsOnce() = runBlocking {
+        val link = MakeraLink()
+        link.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        val replies = java.util.concurrent.CopyOnWriteArrayList<String>()
+        link.sendLine("\$H") { _, reply -> replies += reply }
+        withTimeout(5000) { while (link.status.value?.state != "Home") delay(10) }
+        link.reset(); link.disconnect()
+        delay(300)
+        assertEquals(listOf("reset"), replies.toList())
+    }
+
+    @Test fun homingLinesAreRecognised() {
+        for (l in listOf("\$H", "\$h", " \$H ", "\$H X", "\$HZ", "G28", "g28.2", "G28 X0")) assertTrue(l, MakeraLink.isHoming(l))
+        for (l in listOf("\$X", "G28.1", "G280", "G0 X1", "M28")) assertTrue(l, !MakeraLink.isHoming(l))
     }
 
     /** \$H ends at the soft max (-1), like the real Z1, so the first move after homing doesn't alarm. */

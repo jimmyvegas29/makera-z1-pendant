@@ -248,6 +248,8 @@ class ProbeSimTest {
         assertTrue(f.reason, "didn't touch" in f.reason || "Alarm" in f.reason)
         // No touch: the probe may be dead, so it has to be calibrated (tested) again.
         if ("didn't touch" in f.reason) assertFalse(p.calibrated.value)
+        // \$X is only sent once the machine has said it's in Alarm.
+        withTimeout(5_000) { while (link.status.value?.isAlarm != true) delay(30) }
         link.sendLine("\$X"); link.sendLine("simprobe ok")
         p.reset()
 

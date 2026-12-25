@@ -225,8 +225,14 @@ resyncs on bad frames. Types handled: 0x81 status, 0x82 diagnose, 0x71 firmware,
 - Window = 2 lines in flight. `expectsOk(line)` = starts with `$` or a G/M/T/F/S/axis word with a
   number. **Other lines (`config-get`, `play`, `buffer`, `resume`, `time`, `ls`) are acked the
   moment they're sent**: callers wait for the real reply on `messages`.
-- **Ack timeout 4 s counts as success** (`onAck(true, "")`), logged. A missing `ok` never jams the
-  pendant.
+- A line out waits for its own `ok`/`error` (`$H` answers once homing is done, ~4 s even from home),
+  logged once after 4 s. **Ack timeout 30 s, not counting homing; it counts as success**
+  (`onAck(true, "")`), so a line that never gets a reply can't jam the pendant. It's long because
+  giving up too early hands the late `ok` to the next line.
+- **`$X` is only sent when the machine is halted** (Alarm, or just after a reset or an `ALARM: …` line): the firmware doesn't
+  answer it otherwise. In other states it's a no-op that counts as success, wherever it came from.
+- While homing (`$H…`, G28, G28.2) nothing else goes out: the Z1 would answer `ok` and drop the line.
+- Nothing new goes out while a reset's late replies may still come.
 
 ### Polling, stall, reconnect
 - `?` every `pollMs` (200 ms; 50 ms while jogging), re-sent if unanswered after 600 ms.
@@ -250,7 +256,9 @@ unknown counts as off, so the first tap turns it on.
 
 ### Real-time
 `feedHold` = `!`; `resume` = the line `resume` when the state is `Pause` (an M600 pause; `~` doesn't
-end it), else `~`; `reset` = clear the queue (not in-flight) and send 0x18. Real-time bytes bypass
+end it), else `~`; `reset` = send 0x18 and fail the queued and in-flight lines at once
+(`onAck(false, "reset")`, once per line); the in-flight ones stay in line for up to 1 s to take their
+late replies (a `$H` cut short still sends its `ok`, 80 ms after on the Z1). Real-time bytes bypass
 the Stalled gate and are dropped silently with no socket.
 
 ### Status fields (`StatusParser`, `MachineStatus`)
@@ -334,7 +342,7 @@ confirm), Z up (`G90 / G53 G0 Z-2`), Light, Vacuum, Blower, Spindle, Next axis (
 ### Built-ins (`AppViewModel.builtin`)
 | BuiltIn | Does |
 |---|---|
-| HOME, UNLOCK | `$H`, `$X` |
+| HOME, UNLOCK | `$H`, `$X` (only sent in Alarm, §5) |
 | ZERO_* | zero those axes, or undo (§9) |
 | HOLD, RESUME, RESET | `!`; `resume`/`~`; `vm.reset()` (halt only, no confirm, no `$X`, unlike the drawer's Stop) |
 | JOG_PLUS/MINUS, NEXT_AXIS, AXIS_*, STEP_UP/DOWN | local jog control |
