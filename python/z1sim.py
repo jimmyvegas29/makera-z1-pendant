@@ -91,6 +91,7 @@ class Machine(ProbeSim):
         self.tool_target = -1                     # |T: field 3: the tool a tool change asks for
         self.tool_wait = False                    # waiting for the user to swap the tool (state "Tool")
         self.sd = "sim_sd"                        # folder standing in for the SD card (/sd/gcodes/<name>)
+        self.drop_job_file = 0                    # --drop-job-file: leave the first n job file queries (0xB7) unanswered
         self.last_prb = None
         self.speed = 1.0                          # --speed: motion runs this many times faster
         self.tool_ok = 0.0                        # --tool-ok: a job's tool change continues by itself after this many s (0 = waits for M490.2)
@@ -911,8 +912,12 @@ class Client(threading.Thread):
                     self.m.xfer.frame(self.slot, ptype, payload)
                 elif ptype == 0xB7:
                     # which file is playing: "path|md5", or "|" (answered by the Wi-Fi board)
-                    j = self.m.job
-                    self.tx(0xB7, f"{j['path']}|{j['md5']}" if j else "|")
+                    if self.m.drop_job_file > 0:
+                        self.m.drop_job_file -= 1
+                        log(f"{self.addr} job file query dropped")
+                    else:
+                        j = self.m.job
+                        self.tx(0xB7, f"{j['path']}|{j['md5']}" if j else "|")
                 elif ptype == P.CTRL_MULTI and payload.strip() == b"simdropall":
                     # test hook: close every OTHER client's socket (a Wi-Fi drop: the app reconnects)
                     FREEZE["drop"] = self; FREEZE["drop_at"] = time.time()
@@ -1000,6 +1005,8 @@ def main():
     ap.add_argument("--tool-ok", type=float, default=0.0, metavar="S",
                     help="a playing file's tool change continues by itself after S seconds in state Tool, standing in "
                          "for the user's Continue (tests, demos); default 0 = waits for M490.2 like the Z1")
+    ap.add_argument("--drop-job-file", type=int, default=0, metavar="N",
+                    help="leave the first N \"which file is playing\" questions (frame 0xB7) unanswered (tests)")
     ap.add_argument("--sd", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "sim_sd"),
                     help="folder standing in for the SD card: 'play <name>' plays <sd>/<name>")
     a = ap.parse_args()
@@ -1009,6 +1016,7 @@ def main():
     m.sd = a.sd
     m.speed = a.speed
     m.tool_ok = a.tool_ok
+    m.drop_job_file = a.drop_job_file
     m.heat = a.heat; m.spindle_max = a.spindle_max; m.spindle_temp = a.spindle_temp
     if a.model == "air":
         m.soft = dict(SOFT_AIR)
