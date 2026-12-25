@@ -590,7 +590,8 @@ while a job runs or the machine isn't Idle/Alarm.
 | Updates | download + install | open the release page |
 | Share-in | `ShareActivity` | – |
 | Test hooks | debug-build intent extras (`host`, `port`, `name`, `testclicks`, `updateurl`, …) | `-testpad` launch argument |
-| Orientation | portrait; free on ≥ 600 dp | iPhone portrait, iPad all |
+| Orientation | portrait; free on ≥ 600 dp (set in `MainActivity`, checked again when a foldable switches screen) | iPhone portrait, iPad all |
+| Turning, folding, a keyboard or handwheel connecting | the activity is kept (manifest `configChanges`), so is everything in `remember`; Compose follows the new size | no recreation on iOS |
 
 ## 16. Simulator and Python tools
 
@@ -660,10 +661,9 @@ own private `FakePlatform`. Gradle runs test classes one after another (ports ar
    of reporting (unlikely).
 7. A late 0x84 `ok` after an `fsCommand` timeout could be taken as a G-code ack (FIFO matching).
 8. Downloads stop at 8 MB, uploads allow 64 MB: a playing file over 8 MB gets no tool list or estimate.
-9. Landscape never consumes `jobStarted`; rotating to portrait mid-job pops the details open.
-10. Small UI inconsistencies: the jog pad's centre says "mm" for A; the feed bar is 10–200 % but
+9. Small UI inconsistencies: the jog pad's centre says "mm" for A; the feed bar is 10–200 % but
     hotkeys go to 300 %; `Icons.kt` lists "Cyclone" twice; the Sequence editor can only move steps up.
-11. Stale text: the `ProbeWizard` kdoc's step order; `shared/build.gradle.kts` and DEVELOPMENT.md say
+10. Stale text: the `ProbeWizard` kdoc's step order; `shared/build.gradle.kts` and DEVELOPMENT.md say
     the Xcode project isn't in the repo (it is); DEVELOPMENT.md lists the assist `|S:` fields 1-based.
 
 ## 20. Rules for changing the code

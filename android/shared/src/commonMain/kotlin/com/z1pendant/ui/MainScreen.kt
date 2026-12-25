@@ -265,7 +265,13 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
             if (shown.isEmpty()) Text("No hotkeys yet. Tap + to add one.", fontSize = 13.sp)
         }
 
+        // Job details open (portrait only). Kept here so turning the tablet and back leaves them as they were.
+        var jobDetails by remember { mutableStateOf(false) }
+        if (job == null) jobDetails = false
+        val jobStarted by vm.jobStarted.collectAsState()
         if (landscape) {
+            // No drawer to open here. Seen, so turning to portrait later doesn't pop the details open.
+            LaunchedEffect(jobStarted, job != null) { if (jobStarted && job != null) vm.jobStarted.value = false }
             // ---- landscape tablet: readout, hotkeys and the stop controls on the left; steps
             // and a big dial / jog pad on the right. Everything always visible: no drawer, no
             // expand chevron.
@@ -302,11 +308,8 @@ fun MainScreen(vm: AppViewModel, onSettings: () -> Unit, onConsole: () -> Unit, 
         var otherH by remember { mutableIntStateOf(-1) }
         val placedDial = remember { IntArray(1) }               // dial height used in the last layout, px
         if (expanded) placedDial[0] = 0
-        var jobDetails by remember { mutableStateOf(false) }
-        if (job == null) jobDetails = false
         // A job just started: the drawer opens fully expanded (the job is what matters now); the
         // user can drag it down (Jimmy, 2026-11-18).
-        val jobStarted by vm.jobStarted.collectAsState()
         LaunchedEffect(jobStarted, job != null) {
             if (jobStarted && job != null) { jobDetails = true; vm.controlsOpen.value = true; vm.jobStarted.value = false }
         }
