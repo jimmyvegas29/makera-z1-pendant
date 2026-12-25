@@ -38,14 +38,12 @@ class JobSimTest {
     private val port = 22231
     private var sim: Process? = null
     private lateinit var simDir: File
+    private val simLog = File(System.getProperty("java.io.tmpdir"), "z1sim_job_test.log")
 
     @Before fun startSim() {
         mockkStatic(SystemClock::class)
         every { SystemClock.elapsedRealtime() } answers { System.nanoTime() / 1_000_000 }
         Dispatchers.setMain(Dispatchers.Unconfined)
-        val script = generateSequence(File("").absoluteFile) { it.parentFile }
-            .map { File(it, "python/z1sim.py") }.firstOrNull { it.exists() }
-        assumeTrue("z1sim.py not found", script != null)
         // A short job: one move, a tool change, another move.
         simDir = File(System.getProperty("java.io.tmpdir"), "z1sim_sd_${System.nanoTime()}").apply { mkdirs() }
         File(simDir, "t.cnc").writeText("""
@@ -61,17 +59,26 @@ class JobSimTest {
             M5
             M30
         """.trimIndent() + "\n")
+        launchSim()
+    }
+
+    private fun launchSim(vararg extra: String) {
+        val script = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "python/z1sim.py") }.firstOrNull { it.exists() }
+        assumeTrue("z1sim.py not found", script != null)
         sim = try {
-            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--tool-ok", "1", "--sd", simDir.path)
-                .redirectErrorStream(true).redirectOutput(File(System.getProperty("java.io.tmpdir"), "z1sim_job_test.log")).start()
+            ProcessBuilder("python", script!!.path, "--port", "$port", "--no-broadcast", "--tool-ok", "1", "--sd", simDir.path, *extra)
+                .redirectErrorStream(true).redirectOutput(simLog).start()
         } catch (_: Exception) { null }
         assumeTrue("python not runnable", sim != null)
         val up = (1..50).any { runCatching { Socket("127.0.0.1", port).close() }.isSuccess || run { Thread.sleep(100); false } }
         assumeTrue("simulator didn't start", up)
     }
 
+    private fun stopSimProcess() { sim?.destroy(); sim?.waitFor(5, TimeUnit.SECONDS) }
+
     @After fun stopSim() {
-        sim?.destroy(); sim?.waitFor(5, TimeUnit.SECONDS)
+        stopSimProcess()
         Dispatchers.resetMain()
         unmockkStatic(SystemClock::class)
         simDir.deleteRecursively()
@@ -106,26 +113,51 @@ class JobSimTest {
         link.disconnect()
     }
 
+    /** Another client homes the machine and plays long.cnc (about 40 s). The link to leave open until the test ends. */
+    private suspend fun playLongJob(): com.z1pendant.link.makera.MakeraLink {
+        File(simDir, "long.cnc").writeText("(T1  Flat 3.175  D=3.175 - flat end mill)\nG90 G94 G21\nT1M6\n" +
+            (1..40).joinToString("\n") { "G1 X${if (it % 2 == 0) 5 else 15} F600" } + "\nM30\n")
+        val other = com.z1pendant.link.makera.MakeraLink()
+        other.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (other.conn.value != ConnState.Connected) delay(20) }
+        other.sendLine("\$H")
+        withTimeout(5000) { while (other.status.value?.state != "Home") delay(10) }
+        withTimeout(15_000) { while (other.status.value?.isIdle != true) delay(20) }
+        other.sendLine("G53 G0 X-100 Y-100 Z-60")
+        withTimeout(15_000) { while (other.status.value?.let { it.isIdle && it.mpos[0] == -100.0 } != true) delay(20) }
+        other.sendLine("G10L20P0X0Y0Z0"); other.sendLine("play long.cnc")
+        withTimeout(10_000) { while (other.status.value?.job == null) delay(20) }
+        return other
+    }
+
     /**
-     * The question "which file is playing?" goes unanswered (2026-12-12, a phone joining a running job
-     * as it connected): it's asked again, and the job still gets its file and tools. Asked only once,
-     * the job stayed nameless, without its tools and toolpath, to the end.
+     * Joining a running job: the first status comes just before the link counts as Connected, and a question
+     * sent then goes nowhere. The job stayed nameless, without its tools, to the end (a Z Fold on a
+     * real Z1, 2026-12-12). It's asked once Connected: answered well before the first retry (3 s).
      */
-    @Test fun jobFileAskedAgainWhenUnanswered() = runBlocking {
+    @Test fun joiningARunningJobGetsItsFile() = runBlocking {
+        val other = playLongJob()
         val vm = AppViewModel(FakePlatform())
-        val link = vm.link
         vm.connect(MachineTarget("sim", "127.0.0.1", port))
-        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
-        for (l in listOf("\$H", "G53 G0 X-100 Y-100 Z-60", "G10L20P0X0Y0Z0")) link.sendLine(l)
-        withTimeout(15_000) { while (link.status.value?.let { it.isIdle && it.mpos[0] == -100.0 } != true) delay(50) }
-        link.sendLine("simjobfile drop 1")
-        link.sendLine("play t.cnc")
-        withTimeout(10_000) { while (vm.job.value == null) delay(20) }
+        withTimeout(5000) { while (vm.link.conn.value != ConnState.Connected) delay(5) }
+        withTimeout(2500) { while (vm.job.value?.file == null) delay(10) }
+        assertEquals("long.cnc", vm.job.value!!.file!!.name)
+        withTimeout(10_000) { while (vm.jobTools.value == null) delay(20) }
+        assertEquals(listOf(1), vm.jobTools.value!!.changes.map { it.tool })
+        vm.link.disconnect(); other.disconnect()
+    }
+
+    /** The first question goes unanswered: it's asked again, and the job still gets its file. */
+    @Test fun jobFileAskedAgainWhenUnanswered() = runBlocking {
+        stopSimProcess(); launchSim("--drop-job-file", "1")
+        val other = playLongJob()
+        val vm = AppViewModel(FakePlatform())
+        vm.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (vm.link.conn.value != ConnState.Connected) delay(5) }
         withTimeout(10_000) { while (vm.job.value?.file == null) delay(20) }
-        assertEquals("t.cnc", vm.job.value!!.file!!.name)
-        withTimeout(15_000) { while (vm.jobTools.value == null) delay(20) }
-        assertEquals(listOf(1, 2), vm.jobTools.value!!.changes.map { it.tool })
-        link.disconnect()
+        assertEquals("long.cnc", vm.job.value!!.file!!.name)
+        assertEquals("the first one was dropped", 1, simLog.readText().split("job file query dropped").size - 1)
+        vm.link.disconnect(); other.disconnect()
     }
 
     /** The pendant leaves mid-job; the job ends while it's away; back on an idle machine → overrides reset. */

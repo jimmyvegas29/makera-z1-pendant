@@ -317,11 +317,9 @@ drawer through `|P:`, so the rule only covered another app's jogs: it was droppe
 - The state reads `Run` while the spindle turns even with nothing moving, so a pendant M3 counts as
   its own motion (no drawer pop).
 - **Which file:** an empty frame of type `0xB7` → `0xB7 "path|md5"` (`"|"` when none). The Wi-Fi
-  board answers it; it never reaches the motion controller. It can go unanswered (seen joining a
-  running job just as the link came up): the app asks again every 3 s until it knows the file
-  (`AppViewModel.JOB_FILE_RETRY_MS`), and reads a file whose download failed again after 10 s.
-  Sim: `simjobfile drop <n>` leaves the next n unanswered. The `progress` text command also works
-
+  board answers it; it never reaches the motion controller. The app asks once the link is
+  `Connected` (the first status comes just before that), and up to 3 more times without an answer.
+  Sim: `--drop-job-file N` leaves the first N unanswered. The `progress` text command also works
   (`file: …, 21 % complete, elapsed time: …, est time: …`).
 - **Download** (Wi-Fi board, stop-and-wait; full spec: parent project `reference/download_protocol_notes.md`):
   `0xB0 "download <path>\n"` (spaces as 0x01) → `0xB1 md5`; `0xB2` → u32 packet count + u32 8192;

@@ -117,6 +117,9 @@ collectors read **above** `init`.
   twice: in the parser and in `trackJob`).
 - New job: `queryJobFile()` (0xB7 → path + md5), download the file once per md5, parse tools and the
   time estimate (`JobFileParser`, `JobTimeEstimator`), reset the pace and the temperature trace.
+  Asked only once `Connected`: joining a running job, the first status comes just before that. No answer:
+  asked again after 3, 6 and 12 s; a failed download: after 10, 20 and 40 s. Then not until the next
+  job (or file) (`Backoff`).
   A job seen again after a link drop is a "rejoin": no `jobStarted`, trace resumes.
 - End: `|P:` missing for 3 statuses in a row → feed / spindle overrides back to 100 % (`M220S100`,
   `M223 S100`) if needed, and `M370` if a mesh is active and we're not in our own Stop or an Alarm.

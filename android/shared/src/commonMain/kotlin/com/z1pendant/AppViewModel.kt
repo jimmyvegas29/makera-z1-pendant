@@ -23,6 +23,7 @@ import com.z1pendant.platform.nowMs
 import com.z1pendant.platform.wallClockHms
 import com.z1pendant.temp.boxTemp
 import com.z1pendant.temp.spindleTemp
+import com.z1pendant.util.Backoff
 import com.z1pendant.util.Fmt
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.Dispatchers
@@ -177,10 +178,11 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
     val jobTools = MutableStateFlow<JobTools?>(null)
     private val toolCache = HashMap<String, JobTools>()
     private var toolsFor: String? = null
-    /** When the playing file was last asked for (nowMs). */
-    private var jobFileAskedAt = 0L
-    /** After a failed read of the job file, not again before this (nowMs). */
-    private var toolsRetryAt = 0L
+    /** Asking which file is playing: at once, then after 3, 6 and 12 s without an answer. Starts over with each job. */
+    private val jobFileAsk = Backoff(firstWaitMs = 3_000, tries = 4)
+    /** Reading that file: at once, then 10, 20 and 40 s after a failure. Starts over with each job and file. */
+    private val toolsRead = Backoff(firstWaitMs = 10_000, tries = 4)
+    private var toolsReadFor: String? = null
 
     private var noJobCount = 0
     /** A job we were watching when the link dropped: if it's gone when we're back, it ended meanwhile. */
@@ -264,27 +266,30 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
         val rejoined = watchedBeforeDrop
         watchedBeforeDrop = false                                  // back into a running job: leave its overrides alone
         if (job.value == null) {                                   // a job started (or we joined one): which file?
-            link.queryJobFile(); jobFileAskedAt = nowMs(); jobPace.reset()
+            jobFileAsk.reset(); toolsRead.reset(); jobPace.reset()
             if (!rejoined) { jobStarted.value = true; assistReset.jobStarted() }   // the drawer opens expanded once (MainScreen)
             // A new job's temperatures start over; back into the same one after a dropped link, they carry on.
             if (!rejoined || temps.value == null) { tempTrace.reset(nowMs()); temps.value = tempTrace.view() } else tempTrace.resume()
         }
         val f = link.jobFile.value
-        // No answer yet: ask again every few seconds. Asked once, a question lost (sent just as the link
-        // came up, joining a running job on 2026-12-12) left the job without its file, tools and
-        // toolpath to the end.
-        if (f == null && nowMs() - jobFileAskedAt > JOB_FILE_RETRY_MS) { link.queryJobFile(); jobFileAskedAt = nowMs() }
+        // Which file? Asked once per job, and a few more times while there's no answer. Only once Connected: the
+        // first status comes just before that, and the link sends no question until then (joining a running
+        // job on 2026-12-12, it was never asked, and the job had no file or tools to the end).
+        if (link.conn.value == ConnState.Connected && (jobFileAsk.count == 0 || f == null) && jobFileAsk.due(nowMs())) {
+            jobFileAsk.tried(nowMs()); link.queryJobFile()
+        }
         val tools = jobTools.value?.takeIf { f != null && f.md5 == toolsFor }
         tools?.time?.let { jobPace.update(p.line, p.elapsedS, it, st?.feedOverride) }
         job.value = JobView(p, f, tools?.lines, tools?.time, jobPace.value, st?.feedOverride)
         // Once per file (md5): read its tools.
-        if (f != null && f.md5 != toolsFor && nowMs() >= toolsRetryAt) {
+        if (f != null && f.md5 != toolsReadFor) { toolsReadFor = f.md5; toolsRead.reset() }
+        if (f != null && f.md5 != toolsFor && toolsRead.due(nowMs())) {
             toolsFor = f.md5
             jobTools.value = toolCache[f.md5]
             if (jobTools.value == null) viewModelScope.launch {
-                // A failed read is tried again a little later (not on every status).
+                // A failed read is tried again a few times, a little later each time (see toolsRead).
                 val text = link.downloadFile(f.path) ?: run {
-                    if (toolsFor == f.md5) { toolsFor = null; toolsRetryAt = nowMs() + TOOLS_RETRY_MS }
+                    if (toolsFor == f.md5) { toolsRead.tried(nowMs()); toolsFor = null }
                     return@launch
                 }
                 val t = JobFileParser.parse(text)
@@ -1118,10 +1123,6 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
     override fun onCleared() { jog.stop(); link.disconnect() }
 
     companion object {
-        /** Ask again which file is playing, while it isn't known. */
-        const val JOB_FILE_RETRY_MS = 3_000L
-        /** Read the job file again after a failed read. */
-        const val TOOLS_RETRY_MS = 10_000L
         /** A typed Move by needs a status at most this old (the machine is polled every 200 ms when idle). */
         const val FRESH_STATUS_MS = 1000L
 
