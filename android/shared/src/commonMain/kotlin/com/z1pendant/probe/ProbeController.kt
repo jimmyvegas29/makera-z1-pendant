@@ -369,7 +369,8 @@ class ProbeController(
     }
 
     /** Stop button: abort now (Ctrl-X). The machine needs Unlock afterwards. */
-    fun stop() { link.reset(); runJob?.cancel() }
+    // Cancelled first: the reset fails the line that's out, which would end the run as a refused line.
+    fun stop() { runJob?.cancel(); link.reset() }
 
     fun reset() { if (runJob?.isActive != true) run.value = RunState.Idle }
 

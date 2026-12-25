@@ -195,7 +195,15 @@ class Machine(ProbeSim):
                 rows += ["[G28:0.0000,0.0000,0.0000]\r\n", "[G30:0.0000,0.0000,0.0000]\r\n",
                          "[G92:0.0000,0.0000,0.0000,0.0000,0.0000]\r\n"]
                 return ["".join(rows), "ok\r\n"]
-            if t in ("$X", "M999"):
+            if t.startswith("$X"):
+                # The firmware answers $X only when it's halted (SimpleShell.cpp); else nothing at all.
+                if self.state != "Alarm":
+                    return []
+                self.state = "Idle"; self.halt_code = None
+                return ["[Caution: Unlocked]\nok\r\n"]
+            if t.startswith("$I"):                  # the state, and no "ok" (SimpleShell.cpp)
+                return ["[G0 G54 G17 G21 G90 G94 M0 M5 M9 T0 F600.0000 S0.8000]\r\n"]
+            if t == "M999":
                 if self.state == "Alarm":
                     self.state = "Idle"; self.halt_code = None
                 return ["ok\r\n"]

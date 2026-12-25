@@ -449,8 +449,10 @@ Jimmy's review in the parent project's `field_test/edge_probing_feedback.md`.
 - G-code and `$` lines get `ok`; shell commands (`version`) reply with text only, so the app waits for
   an `ok` only on G-code / `$` lines. Errors can arrive split across packets.
 - Replies come in order, and some only when the command is done: `$H` gets its `ok` when homing ends
-  (3.9 s even from the home position, 2026-11-15). So the link has no reply timeout: a line out waits
-  for its own reply, and two lines are out at most.
+  (3.9 s even from the home position, 2026-11-15). So a line out waits for its own reply, up to 30 s not
+  counting homing, and two lines are out at most.
+- `$X` gets its `ok` only when the machine is halted, and `$I` never gets one (Makera's `SimpleShell.cpp`;
+  the simulator does the same). The app sends `$X` only in Alarm.
 - A reset (Ctrl-X) during `$H`: `ALARM: Abort during cycle`, `ALARM: Homing fail`, then the `$H`'s `ok`
   80 ms after the reset. The app fails the lines out at once ("reset") but keeps them in line for up to
   1 s to take such late replies, and sends nothing new until then.

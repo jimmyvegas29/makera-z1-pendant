@@ -43,10 +43,14 @@ import kotlinx.coroutines.withTimeout
 /**
  * Stock Makera Z1 over Wi-Fi: the ESP32 bridges TCP 2222 straight to the LPC's UART.
  *
- * Flow control: up to two lines are out at a time, and each waits for its "ok"/"error" reply, however
- * long that takes (`$H` answers once homing is done). Replies come back in order, so the first one
- * belongs to the oldest line out. The exception is homing: a line sent while `$H` runs is answered at
- * once and then dropped by the Z1, so nothing else goes out until `$H` has its reply. A status query goes out every [pollMs]. No reply for [stallMs]: if a line may not have
+ * Flow control: up to two lines are out at a time, and each waits for its "ok"/"error" reply (`$H`
+ * answers once homing is done). Replies come back in order, so the first one belongs to the oldest
+ * line out. A line without a reply for [ackTimeoutMs] (not counting homing) gives up its place, so
+ * one the firmware never answers can't jam the rest. `$X` is one of those unless the machine is
+ * halted, so it's only sent in Alarm. A line sent while `$H` runs is answered at once and then
+ * dropped by the Z1, so nothing else goes out until `$H` has its reply.
+ *
+ * A status query goes out every [pollMs]. No reply for [stallMs]: if a line may not have
  * reached the machine yet, the socket is reset at once so that line can't run late. Otherwise the link is stalled:
  * nothing more is sent, the socket stays open, and the link carries on if the machine answers again.
  * After [giveUpMs] without a reply the socket is dropped and the link reconnects by itself.
@@ -56,6 +60,7 @@ import kotlinx.coroutines.withTimeout
 class MakeraLink(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val giveUpMs: Long = 25_000,
+    private val ackTimeoutMs: Long = 30_000,
 ) : MachineLink {
     override val conn = MutableStateFlow(ConnState.Disconnected)
     override val status = MutableStateFlow<MachineStatus?>(null)
@@ -310,6 +315,8 @@ class MakeraLink(
 
     private class Pending(val line: String, val quiet: Boolean, val onAck: ((Boolean, String) -> Unit)?, var sentAt: Long = 0) {
         var slowLogged = false
+        /** The wait for a reply counts from here: when it was sent, or the last moment of homing since. */
+        var waitFrom = 0L
         /** Cancelled by a reset while out: already reported as failed; until this time it still takes its late reply. */
         var ghostUntil = 0L
     }
@@ -335,8 +342,12 @@ class MakeraLink(
     @Volatile var acksSeen: Boolean? = null; private set
 
     private val window = 2
-    /** A line out this long without a reply is logged (once); it keeps waiting. */
+    /** A line out this long without a reply is logged (once); it keeps waiting, up to [ackTimeoutMs]. */
     private val slowAckMs = 4000L
+    /** When a reset went out or the machine said it halted (0 = neither, or unlocked since): known before a status says so. */
+    @Volatile private var haltAt = 0L
+    /** When the last `$X` went out: for a moment after it the status may still say Alarm. */
+    @Volatile private var unlockAt = 0L
     /** How long a line cancelled by a reset may still get its reply (on the Z1, `$H`'s came 80 ms after). */
     private val ghostMs = 1000L
     private val stallMs = 1500L
@@ -461,10 +472,16 @@ class MakeraLink(
                 sendRaw(MakeraFrame.rt('?'.code))
             }
             var toSend: Pending? = null
+            var notNeeded: Pending? = null
+            val timedOut = mutableListOf<Pending>()
             synchronized(lock) {
-                // No timeout on replies: the Z1 (fw 1.1.3.0.1.13) answers every G-code / $ line, but
-                // some only when done ($H after homing, ~4 s even from the home position). Giving up
-                // on one would hand its late "ok" to the next line.
+                // Homing takes as long as it takes: the wait for a reply is counted from its end.
+                if (status.value?.state.equals("Home", true)) for (p in inFlight) p.waitFrom = now
+                // The Z1 answers some lines only when done ($H after homing, ~4 s even from the home
+                // position), and giving up early would hand the late "ok" to the next line. But a few
+                // never get one ($I; $X when not halted), so after a long wait the place is released.
+                while (!stalled && inFlight.firstOrNull()?.let { it.ghostUntil == 0L && now - it.waitFrom > ackTimeoutMs } == true)
+                    timedOut += inFlight.removeFirst()
                 for (p in inFlight) if (!p.slowLogged && p.ghostUntil == 0L && now - p.sentAt > slowAckMs) {
                     p.slowLogged = true
                     PLog.w(TAG, "no reply for '${p.line}' after $slowAckMs ms, still waiting")
@@ -475,15 +492,30 @@ class MakeraLink(
                 // While $H runs, the Z1 answers any other line "ok" at once (before the $H's own) and
                 // never runs it (measured 2026-12-11): hold everything until homing has answered.
                 val homing = inFlight.any { isHoming(it.line) }
+                // A line about to be given up: wait for that. Two unanswered lines run out a few ms apart,
+                // and a line sent in between would lose its "ok" to the second one.
+                val expiring = inFlight.any { now - it.waitFrom > ackTimeoutMs * 9 / 10 }
                 // Nothing new goes out while a reset's late replies may still come, or one would be taken as its.
-                if (!stalled && !ghosts && !homing && queue.isNotEmpty() && inFlight.size < window) {
+                if (!stalled && !ghosts && !homing && !expiring && queue.isNotEmpty() && inFlight.size < window) {
                     val p = queue.removeFirst()
-                    p.sentAt = now
-                    // Shell commands (version, ls, …) reply with text and no "ok": don't wait for one,
-                    // or the next line's "ok" would be matched to the wrong command.
-                    if (expectsOk(p.line)) inFlight.addLast(p) else p.onAck?.invoke(true, "")
-                    toSend = p
+                    if (isUnlock(p.line) && !halted(now)) notNeeded = p
+                    else {
+                        if (isUnlock(p.line)) { unlockAt = now; haltAt = 0 }
+                        p.sentAt = now; p.waitFrom = now
+                        // Shell commands (version, ls, …) reply with text and no "ok": don't wait for one,
+                        // or the next line's "ok" would be matched to the wrong command.
+                        if (expectsOk(p.line)) inFlight.addLast(p) else p.onAck?.invoke(true, "")
+                        toSend = p
+                    }
                 }
+            }
+            for (p in timedOut) {
+                PLog.w(TAG, "no reply for '${p.line}' in $ackTimeoutMs ms: not waiting any longer")
+                p.onAck?.invoke(true, "")
+            }
+            notNeeded?.let {
+                if (!it.quiet) messages.tryEmit("not sent (the machine isn't in Alarm): ${it.line}")
+                it.onAck?.invoke(true, "")
             }
             toSend?.let {
                 PLog.d(TAG, "-> ${it.line}")
@@ -493,6 +525,14 @@ class MakeraLink(
             delay(if (toSend != null) 1 else 5)
         }
     }
+
+    /**
+     * The firmware answers `$X` only when it's halted (SimpleShell.cpp), so it's only sent then. Just
+     * after a reset or an "ALARM: …" line the machine is halted though no status has said so yet;
+     * just after a `$X` the status may still say Alarm (a double tap).
+     */
+    private fun halted(now: Long) = haltAt != 0L && now - haltAt < 2000 ||
+        status.value?.isAlarm == true && now - unlockAt > 1000
 
     private suspend fun readLoop(s: Socket) {
         val dec = MakeraFrame.Decoder()
@@ -534,6 +574,8 @@ class MakeraLink(
                     if (line.isEmpty()) continue
                     val isOk = line.startsWith("ok", true)
                     val isErr = line.startsWith("error", true)
+                    // (Just after a `$X` it can be the old alarm's line, still on its way.)
+                    if ((line.startsWith("ALARM", true) || line.contains("Alarm lock", true)) && now - unlockAt > 1000) haltAt = now
                     if (isOk || isErr) {
                         acksSeen = true
                         val p = synchronized(lock) { inFlight.removeFirstOrNull() }
@@ -571,7 +613,9 @@ class MakeraLink(
      * afterwards, and that must not be taken as the next line's.
      */
     override fun reset() {
-        val until = nowMs() + ghostMs
+        val now = nowMs()
+        val until = now + ghostMs
+        haltAt = now
         val cancelled = synchronized(lock) {
             val out = inFlight.filter { it.ghostUntil == 0L }
             out.forEach { it.ghostUntil = until }
@@ -600,7 +644,8 @@ class MakeraLink(
     }
 
     private fun failAll(why: String) {
-        val dropped = synchronized(lock) { (inFlight + queue).also { inFlight.clear(); queue.clear() } }
+        // Lines cut by a reset have been reported as failed already.
+        val dropped = synchronized(lock) { (inFlight.filter { it.ghostUntil == 0L } + queue).also { inFlight.clear(); queue.clear() } }
         dropped.forEach { it.onAck?.invoke(false, why) }
     }
 
@@ -615,7 +660,12 @@ class MakeraLink(
         const val TAG = "MakeraLink"
         private val GCODE = Regex("""^\s*(\$|[GMTFSXYZABN]\s*[-+.\d])""", RegexOption.IGNORE_CASE)
         fun expectsOk(line: String) = GCODE.containsMatchIn(line)
-        /** `$H`: the Z1 answers it when homing ends, and drops lines sent before then. */
-        fun isHoming(line: String) = line.trim().equals("\$H", ignoreCase = true)
+        private val HOMING = Regex("""^\s*([$]H|G28(\.2)?(?![.\d]))""", RegexOption.IGNORE_CASE)
+        /**
+         * Homing: `$H…` (the firmware only looks at the first two characters), or the G28.2 / G28 it
+         * stands for. The Z1 answers it when homing ends, and drops lines sent before then.
+         */
+        fun isHoming(line: String) = HOMING.containsMatchIn(line)
+        fun isUnlock(line: String) = line.trimStart().startsWith("\$X")
     }
 }
