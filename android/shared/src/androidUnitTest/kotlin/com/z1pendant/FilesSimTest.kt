@@ -195,6 +195,27 @@ class FilesSimTest {
         assertFalse(File(sd, "jobs").exists())
     }
 
+    /** The note about a file operation comes before [FilesController.working] clears: whoever waits for that can read it. */
+    @Test fun theNoteComesBeforeWorkingClears() = runBlocking {
+        val early = mutableListOf<String>(); val notes = mutableListOf<String>()
+        lateinit var files: FilesController
+        files = FilesController(link, scope, MapPrefs()) { if (files.working.value == null) early += it; notes += it }
+        File(sd, "a.cnc").writeText("G0\n")
+        files.open()
+        waitFor { files.entries.value?.any { it.name == "a.cnc" } == true && files.readOnly.value == null }
+
+        files.makeFolder("jobs"); waitFor { files.working.value == null && File(sd, "jobs").isDirectory }
+        waitFor { files.entries.value?.any { it.name == "jobs" } == true }
+        files.rename(files.entries.value!!.first { it.name == "a.cnc" }, "b.cnc")
+        waitFor { files.working.value == null && File(sd, "b.cnc").exists() }
+        waitFor { files.entries.value?.any { it.name == "b.cnc" } == true }
+        files.move(listOf("b.cnc"), "/sd/gcodes/jobs"); waitFor { files.working.value == null && File(sd, "jobs/b.cnc").exists() }
+        waitFor { files.entries.value?.none { it.name == "b.cnc" } == true }
+        files.delete(listOf("jobs")); waitFor { files.working.value == null && !File(sd, "jobs").exists() }
+        assertEquals(listOf("Created jobs", "Renamed to b.cnc", "Moved b.cnc to jobs", "Deleted jobs"), notes)
+        assertEquals("sent after working cleared", emptyList<String>(), early)
+    }
+
     /** The Z1 mangles file command lines over 128 bytes (2026-11-23): Jimmy's move came to 134. */
     @Test fun longNamesMoveRenameAndDeleteThroughAShortName() = runBlocking {
         val notes = mutableListOf<String>()

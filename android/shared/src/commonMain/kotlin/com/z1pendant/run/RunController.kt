@@ -439,8 +439,8 @@ class RunController(
             val after = link.status.value?.tlo
             val text = ToolMeasure.resultText(tool, if (before != null && after != null) after - before else null)
             log("▶ run: $text (TLO ${before ?: "?"} → ${after ?: "?"})")
-            measure.value = Measure(MeasurePhase.DONE, text)
             measured.value = Measured(path.value ?: "", text)
+            measure.value = Measure(MeasurePhase.DONE, text)          // last: whoever waits for it reads measured
             if (active.value) then()                                  // closed the Run page meanwhile: don't start
         }
     }

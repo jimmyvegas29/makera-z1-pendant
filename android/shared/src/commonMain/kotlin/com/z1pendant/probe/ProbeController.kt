@@ -323,11 +323,12 @@ class ProbeController(
             line.startsWith("M492.3") -> a?.let { toolAction.value = it.copy(stage = ToolAction.Stage.CHECKING) }
             line.startsWith("Done ATC") && sawSetter && a != null && a.error == null -> {
                 sawSetter = false
-                calibrated.value = true; confirmed.value = true
                 calDoneAt = kotlin.time.TimeSource.Monotonic.markNow()
                 probeSeenSinceCal = link.status.value?.tool?.let { com.z1pendant.isProbeTool(it) } == true
                 setterZ?.let(::checkLength); setterZ = null
+                confirmed.value = true
                 toolAction.value = a.copy(stage = ToolAction.Stage.DONE)
+                calibrated.value = true                                   // last: whoever waits for it reads the rest
             }
             a != null && a.error == null && a.stage != ToolAction.Stage.DONE && isStop(line) ->
                 toolAction.value = a.copy(error = friendly(line))
