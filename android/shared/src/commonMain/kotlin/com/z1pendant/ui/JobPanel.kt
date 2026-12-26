@@ -216,7 +216,7 @@ private fun ToolList(tools: JobTools?, st: MachineStatus?, line: Long, elapsedS:
                         fontSize = 13.sp, modifier = Modifier.width(14.dp))
                     val dim = if (i < cur) 0.45f else 1f
                     Text("T${c.tool}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-                        color = cs.primary.copy(alpha = dim), modifier = Modifier.width(30.dp))
+                        color = cs.primary.copy(alpha = dim), maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 30.dp))
                     Text(tools.describe(c.tool) ?: "—", fontSize = 12.5.sp, color = cs.onSurface.copy(alpha = dim), modifier = Modifier.weight(1f))
                     Text(whenText(i), fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = cs.onSurfaceVariant)
                 }
@@ -231,7 +231,9 @@ private fun ToolLine(tag: String, tool: Int, desc: String?, whenText: String?) {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(tag, fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.width(34.dp).padding(top = 2.dp))
-        Text("T$tool", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = cs.primary, modifier = Modifier.width(30.dp))
+        // At least 30 dp so short numbers line up; wider for T32, T123 or a large system font (it wrapped as "T3 / 2").
+        Text("T$tool", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = cs.primary,
+            maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 30.dp))
         Text((desc ?: "—") + (whenText?.let { " · in $it" }?.replace("in now", "now") ?: ""), fontSize = 12.5.sp, modifier = Modifier.weight(1f))
     }
 }
