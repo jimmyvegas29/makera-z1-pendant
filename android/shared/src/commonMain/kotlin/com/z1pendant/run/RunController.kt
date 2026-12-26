@@ -11,9 +11,11 @@ import com.z1pendant.probe.ProbeTool
 import com.z1pendant.probe.ToolAction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -143,12 +145,15 @@ class RunController(
         loadJob = scope.launch {
             val text = link.downloadFile(file) { d, t -> load.value = Load.Loading(d, t) }
             if (text == null) { load.value = Load.Failed("Couldn't read the file from the Z1."); return@launch }
-            val ext = Toolpath.extents(text)
+            // In the background: reading through a big file froze the screen.
+            val (ext, cutsFirst, tools) = withContext(Dispatchers.Default) {
+                Triple(Toolpath.extents(text), Toolpath.cutsBeforeToolChange(text),
+                    runCatching { com.z1pendant.JobFileParser.parse(text) }.getOrNull())
+            }
             camOffset.value = CamOffset.parse(text.take(8000))?.also { o ->
                 if (setup.value.origin != Origin.ANCHOR1) setup.value = setup.value.copy(offX = o.x, offY = o.y)
             }
-            val tools = runCatching { com.z1pendant.JobFileParser.parse(text) }.getOrNull()
-            load.value = Load.Ready(ext, Toolpath.cutsBeforeToolChange(text), tools?.time, tools)
+            load.value = Load.Ready(ext, cutsFirst, tools?.time, tools)
             PLog.i("run", "$file: extents $ext")
         }
         scope.launch { readAnchor(); readConfig("zprobe.max_z")?.let { probeMaxZ = it } }

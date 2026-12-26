@@ -1,5 +1,8 @@
 package com.z1pendant
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 /** One real tool change in a job file: the tool it asks for, at this (1-based) file line. */
 data class ToolChange(val tool: Int, val line: Long)
 
@@ -37,6 +40,9 @@ object JobFileParser {
     private val mkrTool = Regex("""^;\s*@MKR\|TOOL\|(.*)$""", RegexOption.IGNORE_CASE)
     private val m6 = Regex("""(?i)(?<![A-Z])M0*6(?![0-9.])""")
     private val tWord = Regex("""(?i)(?<![A-Z])T\s*(\d+)""")
+
+    /** [parse] on a background thread: a big file froze the screen while it was read through. */
+    suspend fun parseInBackground(text: String): JobTools = withContext(Dispatchers.Default) { parse(text) }
 
     fun parse(text: String): JobTools {
         val desc = LinkedHashMap<Int, String>()

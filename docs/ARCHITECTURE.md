@@ -476,6 +476,8 @@ Unbound gamepad buttons are swallowed on the main screen. iOS has no key wiring.
 - **Entry:** the Run tile or a file's Run → `FilesScreen(pickForRun)` → `vm.run.open(path)`: downloads
   the file, computes `Toolpath.extents` (G1/G2/G3 end points, Z-only plunges included, so drilling files have a box), `cutsBeforeToolChange`, tools and
   time, the CAM offset, Anchor 1 and `zprobe.max_z` (default 100).
+  Files are read through on `Dispatchers.Default`, here and for the job details
+  (`JobFileParser.parseInBackground`): a big one takes seconds and froze the screen.
 - **Reset every run:** step, origin (Current), Z probe, scan at start, leveling, measure tool (on),
   laser state, scan state. **Remembered:** grid X/Y, clearance, inset, level-below, last custom anchor.
 - **Step 0 Origin:** Current (sends nothing), Anchor 1 + offsets (`G10L2P0X..Y..`), Custom anchor +

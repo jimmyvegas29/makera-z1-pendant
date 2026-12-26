@@ -275,7 +275,7 @@ class AppViewModel(private val platform: Platform) : ViewModel() {
             jobTools.value = toolCache[f.md5]
             if (jobTools.value == null) viewModelScope.launch {
                 val text = link.downloadFile(f.path) ?: return@launch
-                val t = JobFileParser.parse(text)
+                val t = JobFileParser.parseInBackground(text)
                 toolCache[f.md5] = t
                 if (toolsFor == f.md5) jobTools.value = t
             }

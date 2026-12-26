@@ -2,7 +2,11 @@ package com.z1pendant
 
 import com.z1pendant.link.StatusParser
 import org.junit.Assert.assertEquals
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JobTest {
@@ -68,5 +72,15 @@ class JobTest {
         val t = JobFileParser.parse(g)
         assertEquals("3.175*12mm Flat End(Metal)", t.describe(1))
         assertEquals(listOf(ToolChange(1, 3)), t.changes)
+    }
+
+    /** A big file is read through in the background: the caller's thread (the UI) keeps running meanwhile. */
+    @Test fun parsingLeavesTheCallersThreadFree() = runBlocking {
+        val big = "T1M6\n" + (1..60_000).joinToString("\n") { "G1 X$it Y1 F600" }
+        val parsing = async { JobFileParser.parseInBackground(big) }
+        var turns = 0
+        while (parsing.isActive) { turns++; delay(1) }     // on the same thread as async: one turn if it blocks
+        assertEquals(60_001, parsing.await().lines)
+        assertTrue("$turns turns", turns > 2)
     }
 }
