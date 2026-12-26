@@ -442,7 +442,8 @@ Unbound gamepad buttons are swallowed on the main screen. iOS has no key wiring.
   and not stopping. Clear is disabled while an overheat is still at its limit.
 - **Job panel** (`ui/JobPanel.kt`): `JobLine` (%, bar, time left) and `JobDetails` (file, banner slot
   = `TempBanner` + `MeasuredLine`, %, line N of M, Mesh chip → `MeshSheet`, tool-change card,
-  elapsed / left / done at, feed / spindle / state, tool list with "in ~N min", `TempCard`).
+  elapsed / left / done at, feed / spindle / state, tool list with "in ~N min", `TempCard`). Tool
+  numbers stay on one line: at least 30 dp wide, wider for two digits or a large system font.
 - **Temperatures** (`temp/TempTrace.kt`): spindle = `sFields[4]`, box = `[5]`; limits from
   `config-get sd temperature_control.{spindle,power}.max_temp` (default 70 / 60); one sample per 2 s
   per job, tool marks on `Done ATC`; warning within 5 °C of a limit (1 °C hysteresis) during a job.
