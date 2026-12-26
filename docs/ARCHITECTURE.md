@@ -177,7 +177,8 @@ Overlays drawn over any page: snackbar, `SpindleDialog`/`SpindleStopDialog`, `Me
 (`run.meshShow`), `ResetDialog`, `AlarmSheet`, `UpdateDialog`, the mesh prompt (not dismissable:
 Clear or Keep), the hotkey confirm (lists the G-code). `ToolChangePopup` only on the main screen.
 
-Layout switches: `LocalWide` = window ≥ 600 dp; `LocalLandscape` = ≥ 840 dp and wider than tall.
+Layout switches: `LocalWide` = window ≥ 600 dp; `LocalLandscape` = ≥ 840 dp and wider than tall;
+`LocalShortLandscape` = landscape under 800 dp tall (Galaxy Z Fold inner screen, iPad mini, 1024 × 768 iPads).
 
 Share-in (Android `ShareActivity` → `ShareInbox`): closes Settings/Console and opens Files, unless the
 wizard, Run or the editor is open. Map/Anchors aren't closed, so Files waits behind them.
@@ -286,7 +287,8 @@ Console, Settings icons), then the **running-hotkey banner** (only after a hotke
 Cancel).
 
 Building blocks (composable lambdas inside `MainScreen`): `dro()` (4 axis rows: work position, machine
-position, **move**, **zero/undo**; tap a row to pick the axis; highlight hidden in pad mode),
+position, **move**, **zero/undo**; tap a row to pick the axis; highlight hidden in pad mode;
+the numbers shrink to fit their row and never wrap: `ReadoutNumbers`),
 `stepSelector()`, `stage(size)` (Handwheel or JogPad + corner buttons: dial/pad switch top-left,
 probe top-right, map bottom-right in dial mode or beside the switch in pad mode), `hotkeyActions()`
 (+ and Edit/Save), `hotkeyGrid(list, cols)`.
@@ -313,6 +315,7 @@ the job details once.
 Left 48 %: `dro`, a "Hotkeys" title with + / Edit, the grid (4 columns, **all** shown hotkeys), and a
 fixed panel with Feed / Spindle overrides, `AlarmStrip`, `StopButtons`. Right 52 %: step selector and
 the stage. **No drawer and no job panel** (no `JobLine`/`JobDetails`/temperatures) in landscape.
+Short landscape (`LocalShortLandscape`): a smaller readout and lower stop buttons, so more hotkeys show.
 
 ### Local state that resets
 `jobDetails`, `autoOpened`, `hadJob`, `moveFor` and the banner timer are `remember` state inside
