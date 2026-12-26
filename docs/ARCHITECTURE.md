@@ -556,6 +556,7 @@ wizard opens**; calibration is required again each time.
 2. Check the probe (in the spindle? calibrated? length matches?).
 3. Move the probe into place (readout, steps, dial or pad, map button, per-kind hint).
 4. Settings (distances are from where the probe is parked; travel check; Set work zero / Measure only).
+   The number boxes (`MmBox`) widen to fit their text at any font size, and a tap selects the number.
 5. Probing → result (step list with `ProbeRunArt`, Stop; result, undo, set, save as anchor, probe again).
 
 ## 13. Bed map and anchors
