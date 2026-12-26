@@ -92,3 +92,15 @@ interface HotkeyFileActions {
 
 @Composable
 expect fun rememberHotkeyFileActions(vm: AppViewModel): HotkeyFileActions
+
+/** The phone is set to a 24-hour clock (Android: Settings → Date and time; iOS: the region's format or the 24-Hour Time switch). */
+@Composable
+expect fun is24HourClock(): Boolean
+
+/**
+ * A date pattern (Unicode TR 35, e.g. iOS' for the hour template "j") without a day period is a 24-hour
+ * clock: `a` = am/pm, `b` = also noon/midnight, `B` = "in the afternoon" (some regions have only that).
+ * Letters in quotes are plain text ("HH 'Uhr'").
+ */
+internal fun is24HourPattern(pattern: String): Boolean =
+    pattern.split('\'').filterIndexed { i, _ -> i % 2 == 0 }.none { part -> part.any { it in "abB" } }
