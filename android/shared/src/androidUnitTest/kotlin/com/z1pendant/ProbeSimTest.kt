@@ -88,6 +88,31 @@ class ProbeSimTest {
         }
     }
 
+    /**
+     * The probe hit something on the way (here: a start offset too small to clear the block, so it comes
+     * down on its top). That can knock the tip, so the calibration no longer counts.
+     */
+    @Test fun touchOnTheWayNeedsANewCalibration() = runBlocking {
+        val vm = AppViewModel(ProbeFakePlatform())
+        val link = vm.link; val p = vm.probe
+        vm.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected) delay(20) }
+        link.sendLine("\$H"); link.sendLine("M493.2 T9999")
+        withTimeout(20_000) { while (link.status.value?.let { it.isIdle && it.mpos[0] == -1.0 && it.tool == 9999 } != true) delay(50) }
+        p.confirmed.value = true
+        p.calibrate()
+        withTimeout(30_000) { while (!p.calibrated.value) delay(30) }
+        p.mode.value = ProbeMode.MEASURE
+
+        idleAt(link, -118.0, -128.0, -65.0)
+        p.update(ProbeSetup(ProbeKind.BLOCK, x = 10.0, y = 10.0))
+        val f = runAndWait(vm) as RunState.Failed
+        assertTrue(f.reason, "on the way" in f.reason)
+        assertTrue("says what to do", "calibrate again" in f.hint!!)
+        assertFalse("has to be calibrated again after: ${f.reason}", p.calibrated.value)
+        link.disconnect()
+    }
+
     @Test fun loadMakeraUndoMeasureSet() = runBlocking {
         val vm = AppViewModel(ProbeFakePlatform())
         val link = vm.link
