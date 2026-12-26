@@ -402,7 +402,8 @@ went quiet, the app drops the connection at once instead, so that command can't 
    diameter, then **Set work zero** or **Measure only**. It asks once before it moves.
 5. **Probing**: the touches as they happen. **Stop** halts the machine at once (then Unlock).
    **Result**: the new zero, or what was measured. **Probe again** keeps the calibration; a run
-   that never touched anything asks for a new calibration, since the probe may be dead.
+   that never touched anything asks for a new calibration, since the probe may be dead, and so does
+   one that touched something on the way, since that can knock the tip.
 
 **Settings**
 - Machine connection, hide the serial number, vibration strength, degrees per click, volume-key

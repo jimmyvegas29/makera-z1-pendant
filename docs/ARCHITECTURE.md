@@ -546,7 +546,8 @@ wizard opens**; calibration is required again each time.
   load / calibration in progress with it.
 - `start()`: needs Connected + Idle and no `startProblem`; captures offsets, disables jogging, runs,
   then (own sequences, Set mode) writes X/Y with `G10L20P0` from a fresh Idle status. Z0 is written
-  mid-run at the top touch. A miss forces recalibration. Stop = halt (needs Unlock after).
+  mid-run at the top touch. A miss, a touch on the way or an
+  unexplained alarm forces recalibration (`needsCalibration`); Stop keeps the calibration. Stop = halt (needs Unlock after).
 - Results are reported in the old zero's work coordinates; Undo restores X/Y only (Z0 belongs to the
   tool that set it); Measure-only results can be set as zero afterwards; Save as anchor.
 

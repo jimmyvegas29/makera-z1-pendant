@@ -357,15 +357,29 @@ class ProbeController(
                     else runOwn(s, m, start, before)
                 run.value = RunState.Done(result)
             } catch (e: ProbeStop) {
-                // No touch: the probe may have died (or started off the part). Calibrating tests it.
-                if (e.message?.contains("didn't touch") == true) recalibrating()
-                run.value = RunState.Failed(e.message ?: "Probing stopped.", hintFor(e.message), changedSince(before))
+                val reason = alarmReason(e.message ?: "Probing stopped.")
+                if (needsCalibration(reason)) recalibrating()
+                run.value = RunState.Failed(reason, hintFor(reason), changedSince(before))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 run.value = RunState.Failed("Stopped.", null, changedSince(before)); throw e
             } finally {
                 listening = false; setJogEnabled(true)
             }
         }
+    }
+
+    /**
+     * What an alarm was about. The run often ends on something that only says there is one (the status, or
+     * the next line refused with "error:Alarm lock"), while the machine's own "ALARM: …" line is still
+     * waiting to be read, or just about to arrive.
+     */
+    private suspend fun alarmReason(reason: String): String {
+        if (!reason.contains("alarm", ignoreCase = true)) return reason
+        return withTimeoutOrNull(500) {
+            var l = runLines.receive()
+            while (!l.startsWith("ALARM", ignoreCase = true)) l = runLines.receive()
+            friendly(l)
+        } ?: reason
     }
 
     /** Stop button: abort now (Ctrl-X). The machine needs Unlock afterwards. */
@@ -577,9 +591,18 @@ class ProbeController(
             }
         }
 
+        /**
+         * After a run that stopped for this [reason] the calibration no longer counts:
+         * - no touch: the probe may have died (or started off the part), and calibrating tests it;
+         * - a touch on the way: that can knock the tip, so the measured length may be off;
+         * - an alarm that never said why ([alarmReason]): it may have been a touch on the way.
+         */
+        fun needsCalibration(reason: String?): Boolean =
+            reason != null && ("didn't touch" in reason || "on the way" in reason || reason.contains("alarm", ignoreCase = true))
+
         fun hintFor(reason: String?): String? = when {
             reason == null -> null
-            "on the way" in reason -> "The start offset didn't clear the edge, or the probe started too low. Raise X / Y start offset, or start higher."
+            "on the way" in reason -> "The start offset didn't clear the edge, or the probe started too low. Raise X / Y start offset, or start higher. The touch may have knocked the tip, so calibrate again first."
             "didn't touch" in reason -> "The probe started off the part, or it isn't triggering: check its cable, then Calibrate again (it checks the probe)."
             "homed" in reason -> "Home the machine, then try again."
             else -> null

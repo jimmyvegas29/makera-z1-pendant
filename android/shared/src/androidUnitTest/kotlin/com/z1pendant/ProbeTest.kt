@@ -6,6 +6,7 @@ import com.z1pendant.probe.Pick
 import com.z1pendant.probe.missingPick
 import com.z1pendant.probe.Side
 import com.z1pendant.probe.Steps
+import com.z1pendant.probe.ProbeController
 import com.z1pendant.probe.ProbeIo
 import com.z1pendant.probe.ProbeKind
 import com.z1pendant.probe.ProbeSequences
@@ -133,6 +134,16 @@ class ProbeTest {
         assertTrue(ProbeSetup(ProbeKind.OUTSIDE, axisZ = false).startProblem(0.3) != null)
         assertNull(ProbeSetup(ProbeKind.OUTSIDE, axisZ = false).startProblem(40.0))
         assertNull("Z on touches the top itself", ProbeSetup(ProbeKind.OUTSIDE).startProblem(-5.0))
+    }
+
+    @Test fun runsThatNeedANewCalibration() {
+        fun needs(line: String) = ProbeController.needsCalibration(ProbeController.friendly(line))
+        assertTrue("may have knocked the tip", needs("ALARM: Unexpected probe trigger"))
+        assertTrue("may be dead", needs("ALARM: Probe fail"))
+        assertTrue("an alarm that never said why", ProbeController.needsCalibration("The machine stopped (Alarm)."))
+        assertTrue(needs("error:Alarm lock"))
+        assertFalse("nothing moved", ProbeController.needsCalibration("Nothing happened. Makera's routine needs the machine homed."))
+        assertFalse(ProbeController.needsCalibration(null))
     }
 
     @Test fun cornerXAndZWithoutY() {
