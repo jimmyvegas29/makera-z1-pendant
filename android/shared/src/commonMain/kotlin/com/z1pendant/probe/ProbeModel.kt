@@ -44,6 +44,13 @@ enum class ProbeTool(val label: String, val noun: String) {
     val topOnly get() = this == LASER
     /** Whether this probe can do [k] (the laser probe only senses straight down). */
     fun canDo(k: ProbeKind) = !topOnly || k == ProbeKind.TOP
+    /**
+     * The deepest side depth, mm. From the bottom of the ball, the 3D probe's stylus starts to widen at
+     * 6.2 and is wider than the 2 mm ball from about 7 (3 mm in the end): there a straight side meets
+     * the stylus before the ball, and the edge reads up to 0.5 mm off. The nut (about 10.5) and the
+     * body (12.5) come after that.
+     */
+    val maxDepth get() = if (this == PROBE_3D) 6.2 else 30.0
 }
 
 /**
@@ -155,12 +162,19 @@ data class ProbeSetup(
      */
     val depthFromZero get() = !doZ && doSides && kind != ProbeKind.HOLE && kind != ProbeKind.EDGE
 
+    /** It goes down by the side depth (a hole, or an edge started from here, stays at the height it's parked). */
+    val usesDepth get() = doSides && kind != ProbeKind.HOLE && !fromHere
+
     /**
-     * Why it can't start from work Z [wposZ] (null = fine). With Z off it moves out over the part at
-     * the start height, taking Z0 as the top: start below that and it would hit the part.
+     * Why it can't start from work Z [wposZ] (null = fine). The side depth may not be more than the
+     * probe can reach ([ProbeTool.maxDepth]). With Z off it moves out over the part at the start
+     * height, taking Z0 as the top: start below that and it would hit the part.
      */
     fun startProblem(wposZ: Double?): String? =
-        if (depthFromZero && wposZ != null && wposZ < 1.0)
+        if (usesDepth && depth > tool.maxDepth)
+            "Side depth can be at most ${Fmt.trimmed4(tool.maxDepth)} mm with the ${tool.noun}" +
+                if (tool == ProbeTool.PROBE_3D) ": deeper than that, its stylus gets wider and can touch before the ball." else "."
+        else if (depthFromZero && wposZ != null && wposZ < 1.0)
             "Z is off, so it takes your Z0 as the top. The ball is ${if (wposZ < 0) "below" else "at"} Z0 (Z ${Fmt.fixed(wposZ, 3)}): raise it above the top first."
         else null
 
