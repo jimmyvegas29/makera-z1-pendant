@@ -514,7 +514,9 @@ Fields: `kind` (Outside / Inside corner, Hole, Block, Top only, Edge), `corner`,
 (3D probe, rod, laser — laser forces Top only), `x`/`y` (start offset, or search distance), `depth`
 (side depth), `tip` (2.0), `edge` (side: axis + the direction it moves in), `edgeFromHere`,
 `edgeMulti`, `edgeCount` (2–8), `edgeLength`, `alongSign`. Derived: `doX/doY/doZ`, `fromHere` (edge started beside the part), `multi`,
-`depthFromZero` (Z off but touching sides: the work Z0 stands in for the top), `startProblem`,
+`depthFromZero` (Z off but touching sides: the work Z0 stands in for the top), `startProblem` (parked too low
+with Z off, or a side depth over `ProbeTool.maxDepth`: 6.2 mm for the 3D probe, where its stylus starts
+to widen; Run is off with the reason, and `start()` refuses it),
 `travelCheck` (edge touches), `makeraCommand()` (`M480.n` for full-axis corners and block, hole).
 All fields are saved; **axes are turned back on and nothing but the probe is "picked" each time the
 wizard opens**; calibration is required again each time.

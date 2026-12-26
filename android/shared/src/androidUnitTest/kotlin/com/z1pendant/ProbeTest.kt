@@ -245,6 +245,27 @@ class ProbeTest {
         assertTrue("Straight" in EdgeFit(t, t.map { slope * it }, 1).shape()!!)
     }
 
+    /** 6.2 mm with the 3D probe: deeper, its stylus (wider than the ball there) touches a straight side first. */
+    @Test fun sideDepthStopsWhereTheStylusGetsWider() {
+        assertNull(ProbeSetup(depth = 6.2).startProblem(40.0))
+        // As read back from the prefs, which keep a Float.
+        assertNull(ProbeSetup(depth = 6.2f.toDouble()).startProblem(40.0))
+        for (k in listOf(ProbeKind.OUTSIDE, ProbeKind.INSIDE, ProbeKind.BLOCK, ProbeKind.EDGE)) {
+            val e = ProbeSetup(k, depth = 6.3).startProblem(40.0)
+            assertTrue("$k: $e", e != null && "at most 6.2 mm" in e)
+        }
+        // 22 typed for 2, on Makera's routine and on the pendant's own touches (Y off, Z off).
+        assertTrue(ProbeSetup(depth = 22.0).startProblem(40.0) != null)
+        assertTrue(ProbeSetup(axisY = false, depth = 22.0).startProblem(null) != null)
+        assertTrue(ProbeSetup(axisZ = false, depth = 22.0).startProblem(40.0) != null)
+        // These don't go down by the side depth, so a value left over from another run doesn't matter.
+        assertNull(ProbeSetup(ProbeKind.HOLE, depth = 22.0).startProblem(40.0))
+        assertNull(ProbeSetup(ProbeKind.TOP, depth = 22.0).startProblem(40.0))
+        assertNull(ProbeSetup(ProbeKind.EDGE, edgeFromHere = true, depth = 22.0).startProblem(40.0))
+        // Measured on the 3D probe only: the probe rod keeps its limit.
+        assertNull(ProbeSetup(tool = T.ROD, depth = 22.0).startProblem(40.0))
+    }
+
     @Test fun edgeTravelCheck() {
         val lim = com.z1pendant.link.SoftLimits.Z1                      // X −207..−1, Y −206..−1
         // Right edge, 3 touches 100 mm toward the front from Y −150: the third would be at Y −250.

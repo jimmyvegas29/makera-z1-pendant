@@ -78,6 +78,24 @@ class ProbeSimTest {
         delay(300)
     }
 
+    @Test fun tooDeepIsRefusedBeforeItMoves() = runBlocking {
+        val vm = AppViewModel(ProbeFakePlatform())
+        val link = vm.link; val p = vm.probe
+        vm.connect(MachineTarget("sim", "127.0.0.1", port))
+        withTimeout(5000) { while (link.conn.value != ConnState.Connected || link.status.value?.isIdle != true) delay(20) }
+        val at = link.status.value!!.mpos
+        p.update(ProbeSetup(ProbeKind.OUTSIDE, Corner.FRONT_LEFT, depth = 22.0))
+        for (m in ProbeMode.entries) {
+            p.reset(); p.mode.value = m
+            p.start()
+            val r = p.run.value
+            assertTrue("$m: $r", r is RunState.Failed && "at most 6.2 mm" in r.toString())
+        }
+        delay(500)
+        assertEquals("it didn't move", at, link.status.value!!.mpos)
+        link.disconnect()
+    }
+
     private fun offsets(link: MachineLink) = link.status.value!!.let { st -> (0..2).map { st.mpos[it] - st.wpos[it] } }
 
     private suspend fun runAndWait(vm: AppViewModel): RunState {
