@@ -446,6 +446,8 @@ Unbound gamepad buttons are swallowed on the main screen. iOS has no key wiring.
 - **Temperatures** (`temp/TempTrace.kt`): spindle = `sFields[4]`, box = `[5]`; limits from
   `config-get sd temperature_control.{spindle,power}.max_temp` (default 70 / 60); one sample per 2 s
   per job, tool marks on `Done ATC`; warning within 5 °C of a limit (1 °C hysteresis) during a job.
+- **"Done at"** follows the phone's 12 / 24-hour clock (`is24HourClock`: Android `DateFormat`, iOS the
+  region's hour pattern, 24-hour when it has no `a`, `b` or `B`).
 
 ## 10. Files
 
