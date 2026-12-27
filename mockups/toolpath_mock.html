@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job toolpath mockup</title>
+<style>
+/* Page shell follows the viewer's theme; the devices are the app's own fixed dark palette (App.kt, MapScreen.kt). */
+:root { --page:#EEF1F5; --ink:#18202B; --muted:#5A6675; --rule:#D3D9E1; --panel:#fff; --accent:#0A7FB5; color-scheme:light;
+  --bg:#0B1120; --card:#172033; --tile:#1E293B; --track:#0F1A2E; --pri:#38BDF8; --onpri:#00222F; --txt:#E2E8F0; --mut:#94A3B8; --out:#64748B; }
+@media (prefers-color-scheme:dark) { :root { --page:#0F141B; --ink:#E3E8EF; --muted:#9AA6B5; --rule:#273140; --panel:#161D27; --accent:#5CC3EE; color-scheme:dark; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 Roboto,"Segoe UI",system-ui,sans-serif; }
+.wrap { max-width:1240px; margin:0 auto; padding:28px 16px 60px; }
+h1 { font-size:27px; margin:0; } h2 { font-size:20px; margin:44px 0 0; padding-bottom:8px; border-bottom:1px solid var(--rule); }
+.lede, .note { color:var(--muted); max-width:74ch; margin:8px 0 0; }
+.ask { background:var(--panel); border:1px solid var(--rule); border-left:4px solid var(--accent); border-radius:6px; padding:12px 16px; max-width:80ch; margin-top:16px; }
+.scrub { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; background:var(--page); border-bottom:1px solid var(--rule); padding:10px 0; margin-top:18px; }
+.scrub input { flex:1 1 220px; accent-color:var(--accent); height:28px; } .scrub button { font:inherit; min-width:76px; height:36px; border-radius:18px; border:1px solid var(--accent); background:none; color:var(--accent); cursor:pointer; }
+.scrub output { font-variant-numeric:tabular-nums; min-width:11ch; }
+.grid { display:flex; flex-wrap:wrap; gap:28px 30px; margin-top:18px; } figure { margin:0; } figcaption { margin-top:10px; font-size:13.5px; color:var(--muted); max-width:372px; } figcaption b { display:block; color:var(--ink); font-size:15px; }
+.phone { width:372px; max-width:100%; height:796px; border:6px solid #0E1420; outline:1px solid var(--rule); border-radius:30px; background:var(--bg); color:var(--txt); overflow:hidden; display:flex; flex-direction:column; line-height:1.3; }
+.phone.short { height:612px; }
+.top { display:flex; align-items:center; gap:13px; padding:12px 14px 8px; font-size:14px; } .top .nm { flex:1; min-width:0; overflow:hidden; font-weight:600; } .top small { white-space:nowrap; display:block; font-weight:400; font-size:11px; color:var(--mut); }
+.pill { background:#2563EB; color:#fff; border-radius:20px; padding:6px 14px; font-weight:700; } .pill.tc { background:var(--pri); color:var(--onpri); }
+svg.i { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.drawer { flex:1; min-height:0; margin:0 12px 8px; background:var(--card); border-radius:16px 16px 10px 10px; padding:0 8px 8px; display:flex; flex-direction:column; gap:4px; }
+.grab { height:26px; display:grid; place-items:center; } .grab::after { content:""; width:40px; height:4px; border-radius:2px; background:#94A3B899; }
+.body { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; }
+.fh { display:flex; align-items:center; gap:8px; font-size:14px; padding:4px; width:100%; } .fh span { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fh .p, .p { color:var(--pri); } .m { color:var(--mut); }
+button.fh, button.chip, button.sq, button.x { border:0; background:none; color:inherit; font:inherit; cursor:pointer; } button:focus-visible { outline:2px solid var(--pri); outline-offset:2px; }
+.pct { display:flex; align-items:flex-end; gap:10px; } .pct b { font:600 34px/1 "Roboto Mono",ui-monospace,monospace; } .pct .l { font-size:13px; color:var(--mut); padding-bottom:3px; flex:1; white-space:nowrap; }
+button.chip { display:flex; align-items:center; gap:5px; min-height:32px; padding:0 11px 0 8px; border-radius:16px; background:#0F3A52; color:var(--pri); font-size:13px; font-weight:600; } .chip .i { width:17px; height:17px; }
+.bar { height:12px; border-radius:6px; background:var(--track); overflow:hidden; } .bar i { display:block; height:100%; border-radius:6px; background:var(--pri); } .bar.s { height:6px; flex:1; }
+.cells { display:flex; gap:6px; } .cells div { flex:1; background:var(--tile); border-radius:10px; padding:6px 9px; white-space:nowrap; } .cells span { display:block; font-size:11px; color:var(--mut); } .cells b { font:600 16px "Roboto Mono",ui-monospace,monospace; } .cells small { font-size:11px; color:var(--mut); margin-left:3px; }
+.tools { background:var(--tile); border-radius:10px; padding:8px 10px; font-size:12.5px; display:flex; flex-direction:column; gap:6px; } .tools .o { display:flex; gap:6px; align-items:center; font:13px "Roboto Mono",ui-monospace,monospace; } .tools .n { border:1px solid var(--pri); color:var(--pri); border-radius:6px; padding:1px 6px; } .tools .d { text-decoration:line-through; opacity:.5; }
+.tmp { background:var(--tile); border-radius:10px; padding:6px 8px 4px; font-size:12px; } .tmp .a { display:flex; align-items:baseline; gap:4px; color:var(--pri); } .tmp .a b { font-size:18px; font-weight:600; } .tmp .a .v { margin-left:auto; color:#A78BFA; } .tmp .a .v b { font-size:15px; } .tmp svg { display:block; width:100%; height:100px; margin-top:4px; } .tmp .f { display:flex; justify-content:space-between; font-size:10px; color:var(--mut); }
+.tl { display:flex; gap:8px; } .tl i { font-style:normal; font-size:11px; color:var(--mut); width:30px; } .tl b { font:600 14px "Roboto Mono",ui-monospace,monospace; color:var(--pri); width:26px; } .tl span { flex:1; }
+.ov { display:flex; align-items:center; gap:7px; font-size:14px; height:38px; } .ov span { width:54px; } .ov em { font-style:normal; width:30px; height:30px; border:1px solid var(--out); border-radius:9px; display:grid; place-items:center; color:var(--pri); } .ov .t { flex:1; height:17px; border-radius:9px; background:var(--track); overflow:hidden; } .ov .t::after { content:""; display:block; height:100%; width:var(--v); background:var(--pri); border-radius:9px; } .ov u { text-decoration:none; width:42px; text-align:right; font-family:"Roboto Mono",ui-monospace,monospace; font-size:12.5px; }
+.stop { display:flex; gap:6px; } .stop span { flex:1; text-align:center; border-radius:24px; padding:13px 0; font-weight:600; font-size:14px; background:var(--tile); } .stop .h { background:#D97706; color:#fff; } .stop .r { color:#22C55E; } .stop .c { background:#DC2626; color:#fff; } .stop.w .h { background:var(--tile); color:#F59E0B; }
+.mini { display:flex; align-items:center; gap:9px; font-size:12.5px; padding:0 4px; } .mini b { font-size:15px; }
+.cv { flex:1; min-height:90px; position:relative; background:#111A2B; border-radius:12px; overflow:hidden; } canvas { position:absolute; inset:0; width:100%; height:100%; }
+.cv .no { position:absolute; inset:0; display:grid; place-content:center; text-align:center; padding:26px; gap:6px; font-size:13px; color:var(--mut); } .no b { color:var(--txt); font-size:15px; }
+.xyz { display:flex; justify-content:space-between; font:12.5px "Roboto Mono",ui-monospace,monospace; padding:0 4px; } .leg { display:flex; justify-content:space-between; gap:6px; font-size:11px; color:var(--mut); padding:0 4px; white-space:nowrap; } .leg u { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:4px; }
+.tcs { background:var(--tile); border-left:4px solid var(--pri); border-radius:10px; padding:7px 10px; font-size:13px; color:var(--mut); } .tcs b { display:block; color:var(--pri); font-size:14px; }
+.set { padding:4px 16px; display:flex; flex-direction:column; gap:12px; font-size:15px; } .phone.setp { height:330px; } .set .ti { font-size:20px; font-weight:600; } .sec { color:var(--pri); font-weight:700; font-size:16px; } .row { display:flex; gap:12px; align-items:center; } .row span:first-child { flex:1; } .sub { font-size:12px; color:var(--mut); margin-top:-6px; } .faint { opacity:.45; }
+.sw { width:46px; height:27px; border-radius:14px; border:2px solid var(--out); background:var(--tile); position:relative; flex:none; } .sw::after { content:""; position:absolute; width:13px; height:13px; border-radius:50%; background:var(--out); top:5px; left:5px; } .sw.on { background:var(--pri); border-color:var(--pri); } .sw.on::after { background:var(--onpri); width:19px; height:19px; top:2px; left:21px; }
+.tabs { max-width:100%; overflow-x:auto; padding-bottom:6px; } .tab { width:1000px; height:640px; border:10px solid #0E1420; outline:1px solid var(--rule); border-radius:26px; background:var(--bg); color:var(--txt); display:flex; flex-direction:column; line-height:1.3; overflow:hidden; }
+.cols { flex:1; min-height:0; display:flex; gap:14px; padding:0 12px 10px; } .cl { flex:.48; display:flex; flex-direction:column; gap:8px; min-width:0; } .cr { flex:.52; display:flex; flex-direction:column; gap:8px; min-width:0; }
+.ro { background:var(--card); border-radius:12px; padding:4px 0; } .ro div { display:flex; align-items:center; gap:8px; padding:1px 10px; height:51px; } .ro b { font-size:27px; width:32px; color:var(--mut); } .ro span { flex:1; text-align:right; font:600 28px/1.05 "Roboto Mono",ui-monospace,monospace; } .ro small { display:block; font-size:13px; font-weight:400; color:var(--mut); } .hh { display:flex; align-items:center; gap:22px; height:30px; padding-right:10px; font-weight:600; color:var(--mut); } .hh b { flex:1; } .hh span { color:var(--pri); } .ro em { font-style:normal; font-size:14px; color:var(--pri); border:1px solid var(--out); border-radius:20px; padding:6px 13px; } .ro em.z { opacity:.4; }
+.hk { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; } .hk span { background:var(--tile); border-radius:10px; height:52px; display:grid; place-items:center; font-size:12px; } .ctl { background:var(--card); border-radius:14px; padding:6px 10px 8px; margin-top:auto; }
+.seg { display:flex; border:1px solid var(--out); border-radius:10px; overflow:hidden; height:36px; } .seg span { flex:1; display:grid; place-items:center; font:14px "Roboto Mono",ui-monospace,monospace; } .seg .on { background:var(--pri); color:var(--onpri); font-weight:700; }
+.stage { container-type:size; flex:1; position:relative; min-height:0; } .dial { position:absolute; inset:0; margin:auto; width:min(100cqw,100cqh); height:min(100cqw,100cqh); border-radius:50%; border:4px solid #2C3A50; background:var(--card); display:grid; place-items:center; } .dial::before { content:""; position:absolute; width:46%; height:46%; border-radius:50%; background:#111827; } .dial::after { content:""; position:absolute; top:9%; width:46px; height:46px; border-radius:50%; background:var(--pri); } .dial b { position:relative; font-size:40px; color:var(--pri); }
+.sq { position:absolute; width:48px; height:48px; border-radius:12px; background:var(--tile) !important; color:var(--pri) !important; display:grid; place-items:center; } .sq.new { outline:2px solid #FACC15; outline-offset:3px; } .bl { left:0; bottom:0; } .tl0 { left:0; top:0; } .tr { right:0; top:0; } .br { right:0; bottom:0; }
+.tp { height:100%; display:flex; flex-direction:column; gap:7px; background:var(--card); border-radius:14px; padding:8px; } .tp .fh .i { width:20px; height:20px; }
+.scroll { overflow-x:auto; margin-top:16px; } table { border-collapse:collapse; width:100%; min-width:640px; background:var(--panel); font-size:14px; } th,td { text-align:left; vertical-align:top; border:1px solid var(--rule); padding:9px 11px; } td:first-child { font-weight:600; width:34%; }
+ul { max-width:80ch; padding-left:20px; } li { margin:6px 0; } code { font-size:.92em; }
+@media (max-width:700px) { table { min-width:0; } }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Job toolpath</h1>
+<p class="lede">You're at the Z1: is it nearly done with this pocket, and is it cutting where you expect? One tap in the job details shows you.</p>
+<div class="ask"><b>Proposed:</b> a view you ask for, behind a switch that's off by default. With the switch off, nothing changes. With it on, the job details get one button; tap it for the toolpath, tap again to go back.<br><b>To decide:</b> does this belong in the app?</div>
+
+<div class="scrub"><button id="play" type="button">Play</button><input id="pos" type="range" min="0" max="1000" value="800" aria-label="Job progress"><output id="lab"></output></div>
+<p class="note">Drag or play to move the screens below, and tap the toolpath buttons: they work. The example job is a pocket in two depths, four drilled holes, and the outline in three depths.</p>
+
+<h2>1. Job details on a phone</h2>
+<div class="grid">
+<figure><div class="phone" data-v="details" data-off></div><figcaption><b>Switch off (the default)</b>The job details as they are today.</figcaption></figure>
+<figure><div class="phone" data-v="details" data-live></div><figcaption><b>Switch on: one button, on the percent line</b>It uses the empty end of the line, so nothing moves, shrinks or is hidden. It appears once the file has been read, like the tool list. </figcaption></figure>
+<figure><div class="phone" data-v="path" data-live></div><figcaption><b>Tapped: the toolpath</b>It takes the place of the details, inside the same drawer. The overrides and Hold / Resume / Cancel job stay where they are. Tap the top line or swipe down to return (on Android, Back works too). A job always starts on the details, never here.</figcaption></figure>
+</div>
+
+<div class="ask" style="margin-top:26px"><b>Three shades, because parts are cut in passes.</b> Thin gray: not reached yet. Dark blue: cut, but a later move comes back over the same line. Bright blue: no later move goes over it. With only "cut" and "left", the whole outline would look finished after its first pass. If three is too much, two still work.</div>
+
+<h2>2. Harder cases</h2>
+<div class="grid">
+<figure><div class="phone short" data-v="path" data-tc></div><figcaption><b>Tool change, on a short phone</b>The same strip as in the job details, and the popup comes up as usual, because this is still the main screen. The temperature warning shows here too. The tool mark is hidden until the job goes on.</figcaption></figure>
+<figure><div class="phone short" data-v="path" data-no></div><figcaption><b>A file it can't draw</b>It says why, instead of drawing a path that may be wrong.</figcaption></figure>
+<figure><div class="phone" data-v="details" data-big></div><figcaption><b>No room for the word</b>With a long line count, or large text, only the button's icon shows.</figcaption></figure>
+</div>
+
+<h2>3. Landscape tablet</h2>
+<p class="note">The dial stays until you tap. With the switch on, a button shows in the dial's free bottom-left corner while a job runs (outlined in yellow only to point it out). On the jog pad it sits in the top row, beside the map button. The toolpath then takes the right column, like the live job map in <code>tablet_run_mock.html</code>: the steps, the dial and its buttons are away until you tap ✕ or the job ends.</p>
+<div class="grid" style="flex-direction:column">
+<figure class="tabs"><div class="tab" data-t="dial"></div><figcaption><b>Switch on, job running</b></figcaption></figure>
+<figure class="tabs"><div class="tab" data-t="path"></div><figcaption><b>Tapped</b>The left column doesn't change. The percent and time left are new here: landscape has no job details today.</figcaption></figure>
+</div>
+<p class="note">Held upright, a tablet uses the same job details as the phone.</p>
+
+<h2>4. The switch</h2>
+<div class="grid"><figure><div class="phone setp"><div class="set" style="padding-top:16px"><div class="ti">✕ &nbsp;Settings</div><div class="sec">Run</div><div class="row faint"><span>Leveling: deepest touch below the stock top</span><span>2 mm</span></div><div class="row"><span>Toolpath button while a job runs</span><span class="sw on"></span></div><div class="sub">Shows the job from above: what's cut, what's left and where the tool is.</div><div class="sec faint">Hotkeys</div></div></div><figcaption><b>Settings → Run</b>Off until you turn it on. Turned on during a job, the app reads the file again and the button appears.</figcaption></figure></div>
+
+<h2>5. What it draws, and what it doesn't</h2>
+<div class="scroll"><table>
+<tr><th>In the file</th><th>What happens</th></tr>
+<tr><td>G0, G1, G2, G3 (I/J or R, full circles too), G90, G20/G21</td><td>Drawn from above. Rapids are dashed.</td></tr>
+<tr><td>Arcs in G18 and G19 (lead-ins)</td><td>Drawn as they look from above.</td></tr>
+<tr><td>G81, G82, G83 and their repeats</td><td>A dot for each hole, also on lines that only give X or Y.</td></tr>
+<tr><td>M6, G28, G30, G38.x, G53 with X or Y</td><td>The path stops, and starts again once the file has given the axes that moved. <code>G53 G0 Z-2</code> doesn't interrupt it.</td></tr>
+<tr><td>G91</td><td>Drawn from a known position. After one of the moves above, not drawn.</td></tr>
+<tr><td>Work offsets, G92, G10</td><td>Fine before the first cut. If the zero changes after that, not drawn.</td></tr>
+<tr><td>A or B</td><td>Not drawn if the axis turns. <code>A0</code> in a 3-axis file is fine.</td></tr>
+<tr><td>Codes that don't move the tool (G4, G40, G43, G94, …)</td><td>Skipped.</td></tr>
+<tr><td>A motion code it doesn't know</td><td>Not drawn.</td></tr>
+<tr><td>The file couldn't be read from the Z1</td><td>No button.</td></tr>
+</table></div>
+
+<h2>6. How it would be built</h2>
+<ul>
+<li><b>Closed, it draws nothing.</b> Switched off, it doesn't read the path either.</li>
+<li><b>The path is drawn into a picture once</b>, and again only when the space for it changes. A status adds the pieces cut since the last one and moves the tool mark. Which lines get a later pass is worked out once, up front.</li>
+<li><b>The file is read in the background</b>, not on the UI thread.</li>
+<li><b>Measured before the PR:</b> frame times with a 250,000-line file on a Galaxy S21 and a Galaxy Tab A7 (a slow tablet), with the numbers in the PR.</li>
+<li><b>The G-code reading is one file with its own tests</b>, with a test for every row in the table above.</li>
+<li><b>iOS:</b> shared code only, with no new platform function. The iOS target is compiled before the PR.</li>
+</ul>
+
+<h2>7. Left out</h2>
+<ul><li>3D, zoom and pan, Z depth in the drawing.</li><li>The picture Makera CAM puts in the file.</li><li>Stock removal: the shades follow the lines, not the width of the tool.</li><li>The bed, the vise and the stock: the app doesn't know them.</li></ul>
+</div>
+<script>
+// An example job: a pocket in two depths (T1), four holes (T2), the outline in three depths (T3). One move per file line.
+const SEG = [], CH = []; let N = 12;
+{ let x = null, y = 0, z = 15;
+  const go = (f, nx, ny, nz = z) => { N++; if (x !== null) SEG.push({ f, l: N, a: [x, y], b: [nx, ny], z: nz }); x = nx; y = ny; z = nz; }, tool = t => { go(0, x ?? 20, y, 15); N += 4; CH.push([t, N]); x = null; };
+  tool(1); for (const d of [-1.5, -3]) { go(0, 40, 25, 5); go(1, 40, 25, d);
+    for (let k = 1; k <= 6; k++) { const a = 40-10-k*2, b = 40+10+k*2, c = 25-k*2, e = 25+k*2; go(1, a, c); for (let i = 1; i <= 8; i++) go(1, a+(b-a)*i/8, c); for (let i = 1; i <= 5; i++) go(1, b, c+(e-c)*i/5); for (let i = 1; i <= 8; i++) go(1, b-(b-a)*i/8, e); for (let i = 1; i <= 5; i++) go(1, a, e-(e-c)*i/5); } }
+  tool(2); for (const [hx, hy] of [[8, 8], [72, 8], [72, 42], [8, 42]]) { go(0, hx, hy, 5); N++; SEG.push({ f: 1, hole: 1, l: N, a: [hx, hy], b: [hx, hy], z: -6 }); }
+  tool(3); const o = []; for (let i = 0; i <= 12; i++) o.push([10+60*i/12, -1.6]); const arc = (cx, cy, s) => { for (let i = 1; i <= 10; i++) { const q = s+i*Math.PI/20; o.push([cx+11.6*Math.cos(q), cy+11.6*Math.sin(q)]); } };
+  arc(70, 10, -Math.PI/2); for (let i = 1; i <= 7; i++) o.push([81.6, 10+30*i/7]); arc(70, 40, 0); for (let i = 1; i <= 12; i++) o.push([70-60*i/12, 51.6]); arc(10, 40, Math.PI/2); for (let i = 1; i <= 7; i++) o.push([-1.6, 40-30*i/7]); arc(10, 10, Math.PI);
+  go(0, ...o[0], 5); for (const d of [-2, -4, -6]) { go(1, x, y, d); o.slice(1).forEach(p => go(1, ...p)); } go(0, x, y, 15); }
+const LINES = N, TOTAL = 754;
+const DESC = { 1:"Spiral O Metal 3.175*12mm · flat end mill", 2:"Drill 3 mm · drill", 3:"Spiral O Metal 3.175*20mm · flat end mill" };
+const box = p => p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
+const BOX = box(SEG.filter(s => s.f).flatMap(s => [s.a, s.b]));
+const mm = b => `${(b[2]-b[0]).toFixed(1)} × ${(b[3]-b[1]).toFixed(1)} mm`;
+const I = { file:'<path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"/>', down:'<path d="M6 9l6 6 6-6"/>', back:'<path d="M15 6l-6 6 6 6"/>', path:'<path d="M4 19V7h12v8H9v-3h2"/><circle cx="19" cy="19" r="2"/>', folder:'<path d="M3 6h7l2 2h9v11H3z"/>', con:'<path d="M3 5h18v14H3zM7 10l3 2-3 2M12 15h4"/>', gear:'<circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>', joy:'<circle cx="12" cy="7" r="3"/><path d="M12 10v6M5 18c0-3 14-3 14 0s-14 3-14 0"/>', probe:'<path d="M9 3h6v7l-3 4-3-4zM12 14v4M5 21h14"/>', map:'<path d="M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20"/>' };
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const dur = s => `${Math.floor(s/60)}m ${String(Math.round(s)%60).padStart(2,"0")}s`;
+let line = 1;
+const at = l => { let k = -1; for (let i = 0; i < SEG.length && SEG[i].l <= l; i++) k = i; return SEG[Math.max(k, 0)]; };
+const top_ = (pct, tc) => `<div class="top"><div class="nm">Makera_Z1P<small>192.168.1.48 · 13 ms</small></div><span class="pill ${tc?"tc":""}">${tc?"Tool change":`Run ${pct}%`}</span>${ic("folder")}${ic("con")}${ic("gear")}</div>`;
+const ctl = tc => `<div class="ov"><span>Feed</span><em>−</em><div class="t" style="--v:47%"></div><em>+</em><u>100%</u></div><div class="ov"><span>Spindle</span><em>−</em><div class="t" style="--v:${tc?0:92}%"></div><em>+</em><u>${tc?"—":"100%"}</u></div><div class="stop ${tc?"w":""}"><span class="h">Hold</span><span class="r">Resume</span><span class="c">Cancel job</span></div>`;
+const leg = () => `<div class="leg"><span><span style="color:#fff">◎</span> tool</span><span><span style="color:#22C55E">⊕</span> X0 Y0</span><span><u style="background:#64748B;height:1px"></u>left</span><span><u style="background:#1F7DB3"></u>more to come</span><span><u style="background:#5CCBFF"></u>done</span></div>`;
+const temp = () => { const f = line/LINES, w = 304, X = q => 22+q*260, sy = v => 84-(v-20)/60*78, by = v => 84-(v-20)/45*78, s = q => 24+30*(1-Math.exp(-3*q*f)), p = (fn, y) => Array.from({ length: 31 }, (_, i) => `${X(i/30).toFixed(1)},${y(fn(i/30)).toFixed(1)}`).join(" "), bx = q => 23+5*q*f;
+  return `<div class="tmp"><div class="a">Spindle <b>${Math.round(s(1))} °C</b><span class="v">Box <b>${Math.round(bx(1))} °C</b></span></div><svg viewBox="0 0 ${w} 100" preserveAspectRatio="none"><path d="M22 84H282" stroke="#334155"/><path d="M22 ${sy(75)}H282" stroke="#F87171" stroke-dasharray="4 3"/><path d="M22 ${by(60)}H282" stroke="#A78BFA" stroke-dasharray="1 3"/><polyline points="${p(bx, by)}" fill="none" stroke="#A78BFA" stroke-width="1.6"/><polyline points="${p(s, sy)}" fill="none" stroke="#38BDF8" stroke-width="2"/><g font-size="9" fill="#38BDF8" text-anchor="end"><text x="19" y="${sy(75)+3}">75</text><text x="19" y="${sy(40)+3}">40</text><text x="19" y="87">20</text></g><g font-size="9" fill="#A78BFA"><text x="285" y="${by(60)+3}">60</text><text x="285" y="87">20</text></g>${CH.filter(c => c[1] <= line).map(([t, l]) => `<circle cx="${X(l/line)}" cy="84" r="2.5" fill="#E2E8F0"/><text x="${X(l/line)}" y="97" font-size="10" fill="#E2E8F0" text-anchor="middle">T${t}</text>`).join("")}</svg><div class="f"><span>job start</span><span>now</span></div></div>`; };
+function toolsBox() { let c = 0; CH.forEach(([, l], i) => { if (l <= line) c = i; }); const n = CH[c+1];
+  return `<div class="tools"><div class="o">${CH.map(([t], i) => `<span class="${i<c?"d":i===c?"n":""}">T${t}</span>`).join("<span class=m>›</span>")}<span style="flex:1"></span></div><div class="tl"><i>Now</i><b>T${CH[c][0]}</b><span>${DESC[CH[c][0]]}</span></div>${n?`<div class="tl"><i>Next</i><b>T${n[0]}</b><span>${DESC[n[0]]} · in ~${Math.max(1,Math.floor((n[1]-line)/LINES*TOTAL/60))} min</span></div>`:""}</div>`; }
+function pathBody(d) { const tc = d.tc, L = tc ? CH[1][1] : d.no ? 0 : line, f = d.no ? .31 : L/LINES, s = at(L), name = d.no ? "two_vises.nc" : "bracket.nc";
+  const xyz = d.no ? ["12.400","8.150","-1.000"] : tc ? ["-148.200","96.500","62.000"] : [s.b[0].toFixed(3), s.b[1].toFixed(3), s.z.toFixed(3)];
+  return `<button class="fh" type="button" data-go="${d.tablet?"dial":"details"}" aria-label="Back">${d.tablet?ic("path"):`<i class="p" style="display:flex">${ic("back")}</i>`}<span>${name}</span>${d.no?"":`<small class="m">${mm(BOX)}</small>`}${d.tablet?ic("x"):""}</button>
+  <div class="mini"><b>${Math.round(f*100)}%</b><div class="bar s"><i style="width:${f*100}%"></i></div><span class="m">${dur((1-f)*TOTAL)} left</span></div>
+  ${tc?`<div class="tcs"><b>Tool change: put in T2</b>Confirm on the machine, in Studio, or in the popup here.</div>`:""}
+  <div class="cv">${d.no?`<div class="no"><b>No toolpath for this file</b>It uses two work offsets (G54 and G55), so the path could be drawn in the wrong place.</div>`:`<canvas data-l="${L}" ${tc?"data-away":""} role="img" aria-label="Toolpath from above"></canvas>`}</div>
+  ${d.no?"":leg()}${tc||d.tablet?"":`<div class="xyz"><span><span class="m">X</span> ${xyz[0]}</span><span><span class="m">Y</span> ${xyz[1]}</span><span><span class="m">Z</span> ${xyz[2]}</span></div>`}`; }
+function details(on, big) { const f = line/LINES, done = new Date(2026,0,1,15,8+Math.round((1-f)*TOTAL/60));
+  return `<div class="fh"><i class="m" style="display:flex">${ic("file")}</i><span>${big?"mold_finish_3d.nc":"bracket.nc"}</span><i class="p" style="display:flex">${ic("down")}</i></div>
+  <div class="pct"><b>${Math.round(f*100)}%</b><span class="l">line ${big?Math.round(f*248312).toLocaleString("en-US")+" of 248,312":line+" of "+LINES}</span>${on?`<button class="chip" type="button" data-go="path" aria-label="Toolpath">${ic("path")}${big?"":"Toolpath"}</button>`:""}</div><div class="bar"><i style="width:${f*100}%"></i></div>
+  <div class="cells"><div><span>Elapsed</span><b>${dur(f*TOTAL)}</b></div><div><span>Left (est.)</span><b>${dur((1-f)*TOTAL)}</b></div><div><span>Done at</span><b>${done.getHours()%12}:${String(done.getMinutes()).padStart(2,"0")}</b><small>pm</small></div></div>
+  <div class="cells"><div><span>Feed</span><b>1,200</b><small>/1,200</small></div><div><span>Spindle</span><b>12,000</b><small>/12k</small></div><div><span>State</span><b style="color:#60A5FA">Run</b></div></div>${toolsBox()}${temp()}`; }
+function draw(c) { const w = c.clientWidth, h = c.clientHeight; if (!w) return; const r = devicePixelRatio || 1; c.width = w*r; c.height = h*r; const g = c.getContext("2d"); g.scale(r, r);
+  const L = +c.dataset.l, b = BOX, x0 = Math.min(b[0], 0), y0 = Math.min(b[1], 0), pad = 24, k = Math.min((w-2*pad)/(b[2]-x0), (h-2*pad)/(b[3]-y0)), ox = (w-(b[2]-x0)*k)/2, oy = (h+(b[3]-y0)*k)/2, P = ([x, y]) => [ox+(x-x0)*k, oy-(y-y0)*k];
+  const stroke = (q, ss, col, lw, dash) => { q.beginPath(); ss.forEach(s => { q.moveTo(...P(s.a)); q.lineTo(...P(s.b)); }); q.strokeStyle = col; q.lineWidth = lw; q.setLineDash(dash || []); q.lineCap = dash ? "butt" : "round"; q.stroke(); q.setLineDash([]);
+    if (!dash) ss.filter(s => s.hole).forEach(s => { q.beginPath(); q.arc(...P(s.a), 5, 0, 7); q.fillStyle = col; q.fill(); }); };
+  const cut = SEG.filter(s => s.f && s.l <= L), left = SEG.filter(s => s.f && s.l > L);
+  stroke(g, SEG.filter(s => !s.f), "#475569AA", 1, [4, 4]); stroke(g, left, "#64748B", 1); stroke(g, cut, "#5CCBFF", 2.6);
+  // Cut, but another pass still comes over the same place: a darker blue where both meet.
+  const m = document.createElement("canvas"); m.width = c.width; m.height = c.height; const q = m.getContext("2d"); q.scale(r, r); stroke(q, cut, "#1F7DB3", 3); q.globalCompositeOperation = "destination-in";
+  const n = document.createElement("canvas"); n.width = c.width; n.height = c.height; const u = n.getContext("2d"); u.scale(r, r); stroke(u, left, "#000", 3); q.setTransform(1, 0, 0, 1, 0, 0); q.drawImage(n, 0, 0); g.drawImage(m, 0, 0, w, h);
+  const tool = "away" in c.dataset ? null : at(L).b;
+  const [zx, zy] = P([0, 0]); g.strokeStyle = "#22C55E"; g.lineWidth = 1.8; g.beginPath(); g.arc(zx, zy, 5, 0, 7); g.moveTo(zx-10, zy); g.lineTo(zx+10, zy); g.moveTo(zx, zy-10); g.lineTo(zx, zy+10); g.stroke();
+  if (tool) { const [tx, ty] = P(tool); g.beginPath(); g.arc(tx, ty, 14, 0, 7); g.fillStyle = "#38BDF82A"; g.fill(); g.beginPath(); g.arc(tx, ty, 8, 0, 7); g.strokeStyle = "#fff"; g.lineWidth = 2.6; g.stroke(); g.beginPath(); g.arc(tx, ty, 2.4, 0, 7); g.fillStyle = "#fff"; g.fill(); } }
+function tablet(e) { const p = Math.round(line/LINES*100), s = at(line), v = [...s.b, s.z, 0];
+  e.innerHTML = top_(p) + `<div class="cols"><div class="cl"><div class="ro">${"XYZA".split("").map((a, i) => `<div><b>${a}</b><span>${v[i].toFixed(3)}<small>M ${(v[i]-[171.4,155.9,40.7,0][i]).toFixed(3)}</small></span><em>move</em><em class="z">zero</em></div>`).join("")}</div><div class="hh"><b>Hotkeys</b><span>+</span><span>Edit</span></div><div class="hk">${["Home","Unlock","Zero XY","Zero Z","Go to XY0","Z up","Light","Vacuum"].map(h => `<span>${h}</span>`).join("")}</div><div class="ctl">${ctl()}</div></div>
+  <div class="cr">${e.dataset.t === "dial" ? `<div class="seg">${["0.005","0.01","0.1","1","5"].map((q, i) => `<span class="${i===2?"on":""}">${q}</span>`).join("")}</div><div class="stage"><div class="dial"><b>X</b></div><span class="sq tl0">${ic("joy")}</span><span class="sq tr">${ic("probe")}</span><span class="sq br">${ic("map")}</span><button class="sq bl new" type="button" data-go="path" aria-label="Toolpath">${ic("path")}</button></div>` : `<div class="tp">${pathBody({ tablet: true })}</div>`}</div></div>`; }
+function render() { line = Math.max(CH[0][1]+1, Math.round(pos.value/1000*LINES)); lab.textContent = `${Math.round(line/LINES*100)}% · line ${line}`;
+  document.querySelectorAll("[data-v]").forEach(e => { const d = e.dataset, o = { tc: "tc" in d, no: "no" in d }, p = o.tc ? Math.round(CH[1][1]/LINES*100) : o.no ? 31 : Math.round(line/LINES*100);
+    e.innerHTML = top_(p, o.tc) + `<div class="drawer"><div class="grab"></div><div class="body">${d.v === "path" ? pathBody(o) : details(!("off" in d), "big" in d)}</div>${ctl(o.tc)}</div>`; });
+  document.querySelectorAll("[data-t]").forEach(tablet); document.querySelectorAll("canvas").forEach(draw); }
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-go]"); if (!b) return; const e = b.closest("[data-v],[data-t]"), d = e.dataset; if ("t" in d) d.t = b.dataset.go; else if ("live" in d) d.v = b.dataset.go; else return; render(); e.querySelector("[data-go]")?.focus({ preventScroll: true }); });
+let run = 0; play.onclick = () => { run = run ? (clearInterval(run), 0) : setInterval(() => { pos.value = +pos.value >= 1000 ? 0 : +pos.value + 2; render(); }, 60); play.textContent = run ? "Pause" : "Play"; };
+pos.oninput = render; addEventListener("resize", render); render();
+</script>
+</body></html>
